@@ -198,11 +198,8 @@ struct OnboardingView: View {
             ChoiceGrid(items: Array(Climate.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == climate }) { climate = $0 }
             SectionLabel(text: "Shop in")
             ChoiceGrid(items: Markets.all, title: { $0.name }, detail: { $0.id == marketID ? $0.detail : nil }, isSelected: { $0.id == marketID }) { item in
-                let previous = Markets.market(id: marketID)
+                budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
-                if abs(budget - previous.defaultBudget) < 0.5 {
-                    budget = item.defaultBudget
-                }
             }
             StepperRow(
                 title: "Budget for one outfit",

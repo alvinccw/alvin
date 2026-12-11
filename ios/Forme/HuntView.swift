@@ -55,7 +55,7 @@ struct HuntView: View {
     }
 
     private func search() async {
-        let found = await model.hunt(query: query, slot: slot)
+        guard let found = await model.hunt(query: query, slot: slot) else { return }
         results = found
         didSearch = true
     }

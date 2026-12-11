@@ -28,8 +28,7 @@ public actor HuntService {
         var notice: String?
 
         let nothingInStock = collected.offers.values.allSatisfy(\.isEmpty)
-        if nothingInStock, !collected.reached, let fallbackID = asked.fallbackID {
-            let fallback = Markets.market(id: fallbackID)
+        if let fallback = Markets.alternateWhenSilent(asked, reached: collected.reached, foundSomething: !nothingInStock) {
             let second = await collect(plan.slots, profile: profile, market: fallback, size: size)
             if second.offers.values.contains(where: { !$0.isEmpty }) || second.reached {
                 collected = second
@@ -115,7 +114,7 @@ public actor HuntService {
     ) async -> [Offer] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        let market = Markets.market(id: profile.marketID)
+        var market = Markets.market(id: profile.marketID)
         let size = FitEngine.make(profile)
         let plan = StyleEngine.plan(profile: profile, occasion: profile.occasions.first ?? .everyday, seed: 0)
         let spec = SlotSpec(
@@ -126,7 +125,15 @@ public actor HuntService {
             exclude: StyleEngine.excludes(for: slot),
             required: true
         )
-        let collected = await collect([spec], profile: profile, market: market, size: size, localize: false)
+        var collected = await collect([spec], profile: profile, market: market, size: size, localize: false)
+        let found = !(collected.offers[slot] ?? []).isEmpty
+        if let fallback = Markets.alternateWhenSilent(market, reached: collected.reached, foundSomething: found) {
+            let second = await collect([spec], profile: profile, market: fallback, size: size, localize: false)
+            if second.reached || !(second.offers[slot] ?? []).isEmpty {
+                collected = second
+                market = fallback
+            }
+        }
         return Array(Ranker.prepare(
             collected.offers[slot] ?? [],
             spec: spec,

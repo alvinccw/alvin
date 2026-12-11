@@ -216,6 +216,82 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(titles.contains("H&M"))
     }
 
+    func testDressShoesAndBeltedCoatsStayInTheSearch() {
+        XCTAssertTrue(TitleGate.allows("Men's Dress Shoes", spec: spec(.shoes)))
+        XCTAssertTrue(TitleGate.allows("Leather Dress Oxfords", spec: spec(.shoes)))
+        XCTAssertFalse(TitleGate.allows("Oxford Dress", spec: spec(.shoes)))
+        XCTAssertFalse(TitleGate.allows("Summer Dresses", spec: spec(.shoes)))
+        XCTAssertTrue(TitleGate.allows("Belted Wool Coat", spec: spec(.outerwear)))
+        XCTAssertTrue(TitleGate.allows("Belted Midi Dress", spec: spec(.dress)))
+        XCTAssertFalse(TitleGate.allows("Leather Belt", spec: spec(.outerwear)))
+        XCTAssertFalse(TitleGate.allows("Kids Oxford Shirt", spec: spec(.top)))
+    }
+
+    func testBothDepartmentsKeepTheirOwnWaist() {
+        var profile = ShopperProfile.sample
+        profile.department = .all
+        profile.fit = .oversized
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.waistInches, [33, 36])
+        XCTAssertTrue(size.summary.contains("33"))
+        XCTAssertTrue(size.summary.contains("36"))
+    }
+
+    func testDressFallsBackToSeparatesWhenNoneAreInStock() {
+        var look = plan(allowed: [.navy, .white, .black], base: .navy)
+        look.slots = [spec(.dress), spec(.shoes)]
+        look.fallbackSlots = [spec(.top), spec(.bottom), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "shirt", title: "Oxford shirt", slot: .top, color: .navy, price: 30)],
+                .bottom: [sampleOffer(id: "chino", title: "Chino pants", slot: .bottom, color: .navy, price: 40)],
+                .shoes: [sampleOffer(id: "shoe", title: "Leather shoes", slot: .shoes, color: .black, price: 50)],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertTrue(picks.contains { $0.slot == .top })
+        XCTAssertTrue(picks.contains { $0.slot == .bottom })
+        XCTAssertFalse(picks.contains { $0.slot == .dress })
+    }
+
+    func testDressStaysWhenOneIsInStock() {
+        var look = plan(allowed: [.navy, .black], base: .navy)
+        look.slots = [spec(.dress), spec(.shoes)]
+        look.fallbackSlots = [spec(.top), spec(.bottom), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .dress: [sampleOffer(id: "dress", title: "Wool dress", slot: .dress, color: .navy, price: 60)],
+                .top: [sampleOffer(id: "shirt", title: "Oxford shirt", slot: .top, color: .navy, price: 30)],
+                .shoes: [sampleOffer(id: "shoe", title: "Leather shoes", slot: .shoes, color: .black, price: 50)],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 300,
+            excluding: []
+        )
+        XCTAssertTrue(picks.contains { $0.slot == .dress })
+        XCTAssertFalse(picks.contains { $0.slot == .top })
+    }
+
+    func testHongKongHuntUsesTheSingaporeFallbackOnlyWhenSilent() {
+        let hongKong = Markets.market(id: "hk")
+        XCTAssertEqual(Markets.alternateWhenSilent(hongKong, reached: false, foundSomething: false)?.id, "sg")
+        XCTAssertNil(Markets.alternateWhenSilent(hongKong, reached: true, foundSomething: false))
+        XCTAssertNil(Markets.alternateWhenSilent(Markets.market(id: "us"), reached: false, foundSomething: false))
+    }
+
+    func testCustomBudgetMovesOntoTheNewMarketScale() {
+        XCTAssertEqual(Markets.convertedBudget(160, from: "us", to: "jp"), 15000)
+        XCTAssertEqual(Markets.convertedBudget(80, from: "us", to: "sg"), 90)
+        XCTAssertEqual(Markets.convertedBudget(1800, from: "hk", to: "sg"), 360)
+        XCTAssertEqual(Markets.convertedBudget(5000, from: "us", to: "jp"), 80000)
+    }
+
     func testSwapRecalculatesTheTotal() {
         let bundle = OutfitBundle(
             id: UUID(),

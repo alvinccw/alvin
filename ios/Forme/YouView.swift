@@ -88,11 +88,8 @@ struct YouView: View {
                     ChoiceGrid(items: Array(Climate.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == draft.climate }) { draft.climate = $0 }
                     SectionLabel(text: "Shop in")
                     ChoiceGrid(items: Markets.all, title: { $0.name }, detail: { $0.id == draft.marketID ? $0.detail : nil }, isSelected: { $0.id == draft.marketID }) { item in
-                        let previous = Markets.market(id: draft.marketID)
+                        draft.budget = Markets.convertedBudget(draft.budget, from: draft.marketID, to: item.id)
                         draft.marketID = item.id
-                        if abs(draft.budget - previous.defaultBudget) < 0.5 {
-                            draft.budget = item.defaultBudget
-                        }
                     }
                     StepperRow(
                         title: "Outfit budget",

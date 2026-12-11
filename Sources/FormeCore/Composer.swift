@@ -67,7 +67,7 @@ enum Composer {
     ) -> [SlotPick] {
         var chosenColors: [ColorFamily] = []
         var picks: [SlotPick] = []
-        for spec in plan.slots {
+        for spec in activeSlots(plan: plan, slotOffers: slotOffers) {
             let ranked = Ranker.prepare(
                 slotOffers[spec.slot] ?? [],
                 spec: spec,
@@ -85,6 +85,18 @@ enum Composer {
         repair(&picks, budget: budget)
         picks.sort { order($0.slot) < order($1.slot) }
         return picks
+    }
+
+    /// A date look asks for a dress first. When that search is empty, the top and bottom
+    /// that were loaded as a fallback have to become the slots that get composed.
+    static func activeSlots(plan: LookPlan, slotOffers: [GarmentSlot: [Offer]]) -> [SlotSpec] {
+        let dressMissing = plan.slots.contains { $0.slot == .dress } && (slotOffers[.dress] ?? []).isEmpty
+        guard dressMissing, !plan.fallbackSlots.isEmpty else { return plan.slots }
+        var specs = plan.slots.filter { $0.slot != .dress }
+        for spec in plan.fallbackSlots where !specs.contains(where: { $0.slot == spec.slot }) {
+            specs.append(spec)
+        }
+        return specs
     }
 
     private static func colorOK(_ offer: Offer, chosen: [ColorFamily], plan: LookPlan, slot: GarmentSlot) -> Bool {

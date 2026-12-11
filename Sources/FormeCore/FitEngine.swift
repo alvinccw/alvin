@@ -44,8 +44,11 @@ public enum FitEngine {
     public static func make(_ profile: ShopperProfile) -> SizeProfile {
         let departments: [Department] = profile.department == .all ? [.womens, .mens] : [profile.department]
         var indexes: [Int] = []
+        var waistIndexes: [(Department, Int)] = []
         for department in departments {
+            let primary: Int
             if let known = profile.knownTopSize, let knownIndex = Letters.index(of: known) {
+                primary = knownIndex
                 indexes.append(knownIndex)
                 if profile.fit != .regular {
                     let step = profile.fit.shift > 0 ? 1 : -1
@@ -54,15 +57,17 @@ public enum FitEngine {
             } else {
                 let bmi = bmi(heightCM: profile.heightCM, weightKG: profile.weightKG)
                 let estimated = baseIndex(bmi: bmi, department: department) + heightAdjust(profile.heightCM, department)
-                indexes.append(estimated + profile.fit.shift)
+                primary = estimated + profile.fit.shift
+                indexes.append(primary)
                 if profile.fit != .regular {
                     indexes.append(estimated)
                 }
             }
+            waistIndexes.append((department, primary))
         }
 
         let letters = unique(indexes.map { Letters.name($0) })
-        let waists = waistInches(indexes: indexes, profile: profile, departments: departments)
+        let waists = waistInches(pairs: waistIndexes, profile: profile)
         let inseam = inseamInches(heightCM: profile.heightCM)
         let shoes = shoeEquivalents(size: profile.shoeSize, system: profile.shoeSystem, fit: profile.shoeFit)
         let summary = summaryLine(
@@ -151,13 +156,12 @@ public enum FitEngine {
         }
     }
 
-    private static func waistInches(indexes: [Int], profile: ShopperProfile, departments: [Department]) -> [Int] {
+    private static func waistInches(pairs: [(Department, Int)], profile: ShopperProfile) -> [Int] {
         if let known = profile.knownWaistInch { return [known] }
         let men = [28, 29, 30, 32, 34, 36, 38, 40, 42]
         let women = [23, 24, 26, 28, 30, 33, 36, 39, 42]
         var values: [Int] = []
-        for (offset, department) in departments.enumerated() {
-            let index = indexes.indices.contains(offset) ? indexes[offset] : (indexes.first ?? 3)
+        for (department, index) in pairs {
             let table = department == .mens ? men : women
             let waist = table[Letters.clamp(index)]
             if !values.contains(waist) { values.append(waist) }
@@ -187,6 +191,8 @@ public enum FitEngine {
         let waist: String
         if profile.knownWaistInch != nil, let first = waists.first {
             waist = "waist \(first)"
+        } else if waists.count > 1 {
+            waist = "waist about \(waists.map(String.init).joined(separator: " or "))"
         } else if let first = waists.first {
             waist = "waist about \(first)"
         } else {

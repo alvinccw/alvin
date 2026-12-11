@@ -13,6 +13,7 @@ final class AppModel {
     var isWorking: Bool
     var statusLine: String
     private var seed = 0
+    private var generation = 0
     private let service = HuntService()
 
     init(previewProfile: ShopperProfile? = nil) {
@@ -61,7 +62,9 @@ final class AppModel {
     }
 
     func dress(excluding: Set<String>) async {
-        guard let profile, !isWorking else { return }
+        guard let profile else { return }
+        generation += 1
+        let token = generation
         isWorking = true
         statusLine = "Checking what's in stock in your size."
         let occasion = self.occasion
@@ -74,6 +77,7 @@ final class AppModel {
             seed: seed,
             excluding: excluding
         )
+        guard token == generation else { return }
         bundle = result
         isWorking = false
         statusLine = ""
@@ -99,12 +103,17 @@ final class AppModel {
         FormeStore.save(looks: saved)
     }
 
-    func hunt(query: String, slot: GarmentSlot) async -> [Offer] {
-        guard let profile, !isWorking else { return [] }
+    func hunt(query: String, slot: GarmentSlot) async -> [Offer]? {
+        guard let profile else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        generation += 1
+        let token = generation
         isWorking = true
-        statusLine = "Looking for \(query) in your size."
+        statusLine = "Looking for \(trimmed) in your size."
         let objective = self.objective
-        let offers = await service.hunt(query: query, slot: slot, profile: profile, objective: objective)
+        let offers = await service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        guard token == generation else { return nil }
         isWorking = false
         statusLine = ""
         return offers

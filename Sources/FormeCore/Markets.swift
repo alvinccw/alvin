@@ -19,6 +19,29 @@ public enum Markets {
         all.first { $0.id == id } ?? all[0]
     }
 
+    /// Hong Kong's catalog does not answer. Shop the fallback only when the asked market
+    /// returned nothing and never reached a store.
+    public static func alternateWhenSilent(_ market: Market, reached: Bool, foundSomething: Bool) -> Market? {
+        guard !reached, !foundSomething, let id = market.fallbackID, id != market.id else { return nil }
+        return self.market(id: id)
+    }
+
+    /// Keeps a custom budget in the same place on the new market's scale, then snaps it
+    /// onto that market's step and range. The default maps to the new default.
+    public static func convertedBudget(_ amount: Double, from previousID: String, to nextID: String) -> Double {
+        let previous = market(id: previousID)
+        let next = market(id: nextID)
+        let ratio = previous.defaultBudget > 0 ? amount / previous.defaultBudget : 1
+        let scaled = next.defaultBudget * ratio
+        let lower = next.budgetRange.lowerBound
+        let upper = next.budgetRange.upperBound
+        let clamped = min(max(scaled, lower), upper)
+        let step = next.budgetStep
+        guard step > 0 else { return clamped }
+        let snapped = (clamped / step).rounded() * step
+        return min(max(snapped, lower), upper)
+    }
+
     public static func compareLinks(for market: Market, phrase: String) -> [WebCompare] {
         let query = QueryEscape.encode(phrase)
         var links: [WebCompare] = []

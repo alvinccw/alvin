@@ -121,7 +121,33 @@ enum TitleGate {
         let hay = title.lowercased()
         let kids = ["kids", "baby", "toddler", "infant", "キッズ", "ベビー", "enfants"]
         if kids.contains(where: { hay.contains($0) }) { return false }
-        if spec.exclude.contains(where: { hay.contains($0) }) { return false }
+        for term in spec.exclude {
+            guard containsWord(hay, term) else { continue }
+            if rescued(hay, term: term, slot: spec.slot) { continue }
+            return false
+        }
         return true
+    }
+
+    /// Whole words, with a trailing plural, so "belt" skips "belted" and "dress" still catches "dresses".
+    static func containsWord(_ haystack: String, _ term: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: term.lowercased())
+        let pattern = "(?<![a-z0-9])\(escaped)(?:es|s)?(?![a-z0-9])"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return haystack.contains(term) }
+        let range = NSRange(haystack.startIndex..<haystack.endIndex, in: haystack)
+        return regex.firstMatch(in: haystack, range: range) != nil
+    }
+
+    /// "Dress shoes" and "dress oxfords" are shoes. "Oxford dress" is a dress.
+    private static func rescued(_ haystack: String, term: String, slot: GarmentSlot) -> Bool {
+        guard slot == .shoes, term == "dress" else { return false }
+        let tokens = haystack.split { !$0.isLetter }.map(String.init)
+        guard let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) else { return false }
+        let footwear: Set<String> = [
+            "shoe", "shoes", "loafer", "loafers", "oxford", "oxfords", "boot", "boots",
+            "sneaker", "sneakers", "sandal", "sandals", "heel", "heels", "derby", "derbies",
+            "brogue", "brogues", "mule", "mules", "slipper", "slippers",
+        ]
+        return tokens.dropFirst(dressAt + 1).contains { footwear.contains($0) }
     }
 }
