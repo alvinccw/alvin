@@ -26,6 +26,11 @@ public enum Markets {
         return self.market(id: id)
     }
 
+    public static func fallbackNotice(asked: Market, shopped: Market) -> String? {
+        guard shopped.id != asked.id else { return nil }
+        return "\(asked.name) didn't answer, so these prices are \(shopped.name) (\(shopped.currency))."
+    }
+
     /// Keeps a custom budget in the same place on the new market's scale, then snaps it
     /// onto that market's step and range. The default maps to the new default.
     public static func convertedBudget(_ amount: Double, from previousID: String, to nextID: String) -> Double {

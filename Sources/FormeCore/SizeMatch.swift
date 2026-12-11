@@ -129,14 +129,22 @@ enum TitleGate {
         return true
     }
 
-    /// Whole words, with a trailing plural, so "belt" skips "belted" and "dress" still catches "dresses".
+    /// A whole word or a closed compound such as sweatpants, sweatshirt, overshirt, or tshirt.
+    /// "Belt" does not match "belted", and a trailing plural still counts.
     static func containsWord(_ haystack: String, _ term: String) -> Bool {
-        let escaped = NSRegularExpression.escapedPattern(for: term.lowercased())
-        let pattern = "(?<![a-z0-9])\(escaped)(?:es|s)?(?![a-z0-9])"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return haystack.contains(term) }
-        let range = NSRange(haystack.startIndex..<haystack.endIndex, in: haystack)
-        return regex.firstMatch(in: haystack, range: range) != nil
+        let tokens = haystack.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return tokens.contains { token in
+            if token == term || token == term + "s" || token == term + "es" { return true }
+            return compoundPrefixes.contains { prefix in
+                let stem = prefix + term
+                return token == stem || token == stem + "s" || token == stem + "es"
+            }
+        }
     }
+
+    private static let compoundPrefixes = [
+        "sweat", "over", "under", "t", "tee", "rain", "wind", "track", "yoga", "cargo", "sport", "night", "base", "crew",
+    ]
 
     /// "Dress shoes" and "dress oxfords" are shoes. "Oxford dress" is a dress.
     private static func rescued(_ haystack: String, term: String, slot: GarmentSlot) -> Bool {

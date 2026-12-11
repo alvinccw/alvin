@@ -96,7 +96,7 @@ enum Composer {
         for spec in plan.fallbackSlots where !specs.contains(where: { $0.slot == spec.slot }) {
             specs.append(spec)
         }
-        return specs
+        return specs.sorted { order($0.slot) < order($1.slot) }
     }
 
     private static func colorOK(_ offer: Offer, chosen: [ColorFamily], plan: LookPlan, slot: GarmentSlot) -> Bool {

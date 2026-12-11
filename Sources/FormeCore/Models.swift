@@ -294,6 +294,16 @@ public struct SizeProfile: Hashable, Sendable {
     public var notes: [String]
 }
 
+public struct HuntResult: Sendable {
+    public var offers: [Offer]
+    public var notice: String?
+
+    public init(offers: [Offer], notice: String?) {
+        self.offers = offers
+        self.notice = notice
+    }
+}
+
 public struct Offer: Identifiable, Codable, Hashable, Sendable {
     public var id: String
     public var productID: String

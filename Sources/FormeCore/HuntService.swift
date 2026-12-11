@@ -33,7 +33,7 @@ public actor HuntService {
             if second.offers.values.contains(where: { !$0.isEmpty }) || second.reached {
                 collected = second
                 shopped = fallback
-                notice = "\(asked.name) didn't answer, so these prices are \(fallback.name) (\(fallback.currency))."
+                notice = Markets.fallbackNotice(asked: asked, shopped: fallback)
             }
         }
 
@@ -111,10 +111,11 @@ public actor HuntService {
         slot: GarmentSlot,
         profile: ShopperProfile,
         objective: HuntObjective
-    ) async -> [Offer] {
+    ) async -> HuntResult {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        var market = Markets.market(id: profile.marketID)
+        guard !trimmed.isEmpty else { return HuntResult(offers: [], notice: nil) }
+        let asked = Markets.market(id: profile.marketID)
+        var market = asked
         let size = FitEngine.make(profile)
         let plan = StyleEngine.plan(profile: profile, occasion: profile.occasions.first ?? .everyday, seed: 0)
         let spec = SlotSpec(
@@ -134,7 +135,7 @@ public actor HuntService {
                 market = fallback
             }
         }
-        return Array(Ranker.prepare(
+        let offers = Array(Ranker.prepare(
             collected.offers[slot] ?? [],
             spec: spec,
             plan: plan,
@@ -142,6 +143,7 @@ public actor HuntService {
             currency: market.currency,
             excluding: []
         ).prefix(30))
+        return HuntResult(offers: offers, notice: Markets.fallbackNotice(asked: asked, shopped: market))
     }
 
     private func collect(

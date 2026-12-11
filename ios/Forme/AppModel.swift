@@ -11,9 +11,11 @@ final class AppModel {
     var occasion: Occasion
     var objective: HuntObjective
     var isWorking: Bool
+    var isHunting: Bool
     var statusLine: String
     private var seed = 0
-    private var generation = 0
+    private var dressGeneration = 0
+    private var huntGeneration = 0
     private let service = HuntService()
 
     init(previewProfile: ShopperProfile? = nil) {
@@ -29,6 +31,7 @@ final class AppModel {
         }
         objective = .bestMatch
         isWorking = false
+        isHunting = false
         statusLine = ""
     }
 
@@ -63,8 +66,8 @@ final class AppModel {
 
     func dress(excluding: Set<String>) async {
         guard let profile else { return }
-        generation += 1
-        let token = generation
+        dressGeneration += 1
+        let token = dressGeneration
         isWorking = true
         statusLine = "Checking what's in stock in your size."
         let occasion = self.occasion
@@ -77,7 +80,7 @@ final class AppModel {
             seed: seed,
             excluding: excluding
         )
-        guard token == generation else { return }
+        guard token == dressGeneration else { return }
         bundle = result
         isWorking = false
         statusLine = ""
@@ -103,20 +106,18 @@ final class AppModel {
         FormeStore.save(looks: saved)
     }
 
-    func hunt(query: String, slot: GarmentSlot) async -> [Offer]? {
-        guard let profile else { return [] }
+    func hunt(query: String, slot: GarmentSlot) async -> HuntResult? {
+        guard let profile else { return HuntResult(offers: [], notice: nil) }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        generation += 1
-        let token = generation
-        isWorking = true
-        statusLine = "Looking for \(trimmed) in your size."
+        guard !trimmed.isEmpty else { return HuntResult(offers: [], notice: nil) }
+        huntGeneration += 1
+        let token = huntGeneration
+        isHunting = true
         let objective = self.objective
-        let offers = await service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
-        guard token == generation else { return nil }
-        isWorking = false
-        statusLine = ""
-        return offers
+        let result = await service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        guard token == huntGeneration else { return nil }
+        isHunting = false
+        return result
     }
 
     func reset() {

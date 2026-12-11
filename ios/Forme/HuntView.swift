@@ -6,6 +6,7 @@ struct HuntView: View {
     @State private var query = ""
     @State private var slot: GarmentSlot = .top
     @State private var results: [Offer] = []
+    @State private var notice: String?
     @State private var didSearch = false
     @Environment(\.openURL) private var openURL
 
@@ -33,10 +34,18 @@ struct HuntView: View {
                             }
                         }
                     }
-                    PrimaryButton(title: model.isWorking ? "Searching" : "Search", busy: model.isWorking) {
+                    PrimaryButton(title: model.isHunting ? "Searching" : "Search", busy: model.isHunting) {
                         Task { await search() }
                     }
-                    if didSearch && results.isEmpty && !model.isWorking {
+                    if let notice, !notice.isEmpty {
+                        Text(notice)
+                            .font(FormeFont.sans(15))
+                            .foregroundStyle(FormeColor.ink)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .formeCard()
+                    }
+                    if didSearch && results.isEmpty && !model.isHunting {
                         Text("Nothing in your size came back in stock for that search.")
                             .font(FormeFont.sans(15))
                             .foregroundStyle(FormeColor.muted)
@@ -56,7 +65,8 @@ struct HuntView: View {
 
     private func search() async {
         guard let found = await model.hunt(query: query, slot: slot) else { return }
-        results = found
+        results = found.offers
+        notice = found.notice
         didSearch = true
     }
 }

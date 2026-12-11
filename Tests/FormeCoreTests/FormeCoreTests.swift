@@ -224,7 +224,39 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(TitleGate.allows("Belted Wool Coat", spec: spec(.outerwear)))
         XCTAssertTrue(TitleGate.allows("Belted Midi Dress", spec: spec(.dress)))
         XCTAssertFalse(TitleGate.allows("Leather Belt", spec: spec(.outerwear)))
+        XCTAssertFalse(TitleGate.allows("Men's Sweatpants", spec: spec(.top)))
+        XCTAssertFalse(TitleGate.allows("Sweatshirt", spec: spec(.bottom)))
+        XCTAssertFalse(TitleGate.allows("Cotton Overshirt", spec: spec(.shoes)))
+        XCTAssertFalse(TitleGate.allows("Tshirt", spec: spec(.bottom)))
         XCTAssertFalse(TitleGate.allows("Kids Oxford Shirt", spec: spec(.top)))
+    }
+
+    func testMissingDressChoosesClothesBeforeShoes() {
+        var look = plan(allowed: [.navy, .pink, .black, .white], base: .navy, accent: .pink)
+        look.slots = [spec(.shoes), spec(.dress)]
+        look.fallbackSlots = [spec(.top)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "shirt", title: "Oxford shirt", slot: .top, color: .pink, price: 30)],
+                .shoes: [
+                    sampleOffer(id: "pink", title: "Leather shoes", slot: .shoes, color: .pink, price: 40),
+                    sampleOffer(id: "black", title: "Leather shoes", slot: .shoes, color: .black, price: 40),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.id, "shirt")
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.id, "pink")
+    }
+
+    func testHongKongFallbackSaysThePricesAreSingapore() {
+        let note = Markets.fallbackNotice(asked: Markets.market(id: "hk"), shopped: Markets.market(id: "sg"))
+        XCTAssertEqual(note, "Hong Kong didn't answer, so these prices are Singapore (SGD).")
+        XCTAssertNil(Markets.fallbackNotice(asked: Markets.market(id: "us"), shopped: Markets.market(id: "us")))
     }
 
     func testBothDepartmentsKeepTheirOwnWaist() {
