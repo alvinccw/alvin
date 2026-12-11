@@ -22,6 +22,20 @@ Hong Kong's Uniqlo site does not answer this app. If you pick Hong Kong, Forme t
 
 Sizes from height and weight are estimates, in the same spirit as a shop's size chart. Set the top size or waist you already wear and that replaces the estimate. Shoe labels follow the country: US numbers in the US and Singapore, UK numbers in the UK, EU numbers in France and Germany, centimeters in Japan and Korea.
 
+## App Store
+
+Uploading happens on a Mac, in Xcode, with the Apple ID that is enrolled in the Apple Developer Program. This repository cannot sign the app or create the App Store Connect record.
+
+On the Mac:
+
+```bash
+cd ~/Desktop/Forme && git pull && open ios/Forme.xcodeproj
+```
+
+In Xcode, select the Forme target, then Signing & Capabilities. Choose your team and leave "Automatically manage signing" on. The bundle id is `com.alvinccww.forme`. Set the run destination to Any iOS Device, then Product > Archive > Distribute App > App Store Connect > Upload.
+
+In App Store Connect, create an iOS app named Forme with that bundle id and SKU `forme-ios`. Version 1.0 needs a description, an iPhone screenshot, a support URL, and a privacy policy URL. App Privacy is "Data Not Collected": height, weight, and saved looks stay on the phone. Export compliance is already set, because the app only uses HTTPS.
+
 ## Project layout
 
 - `Sources/FormeCore` — fit, color, outfit building, and the store clients
