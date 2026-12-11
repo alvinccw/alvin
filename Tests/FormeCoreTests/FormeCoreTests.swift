@@ -1,0 +1,317 @@
+import XCTest
+@testable import FormeCore
+
+final class FormeCoreTests: XCTestCase {
+    func testMensRegularSize() {
+        let size = FitEngine.make(.sample)
+        XCTAssertEqual(size.letters, ["M"])
+        XCTAssertEqual(size.waistInches, [32])
+        XCTAssertEqual(size.inseamInches, 32)
+        XCTAssertEqual(size.shoeUS, 9)
+        XCTAssertEqual(size.shoeUK, 8)
+        XCTAssertEqual(size.shoeEU, 42)
+        XCTAssertEqual(size.shoeCM, 27)
+    }
+
+    func testShortHeavierManDropsASizeForHeight() {
+        var profile = ShopperProfile.sample
+        profile.heightCM = 160
+        profile.weightKG = 70
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.letters.first, "M")
+    }
+
+    func testWomensEstimate() {
+        let profile = ShopperProfile(
+            department: .womens,
+            heightCM: 165,
+            weightKG: 55,
+            shoeSize: 8,
+            shoeSystem: .us,
+            shoeFit: .womens,
+            budget: 180,
+            marketID: "sg"
+        )
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.letters, ["S"])
+        XCTAssertEqual(size.waistInches, [26])
+        XCTAssertEqual(size.shoeEU, 38.5)
+        XCTAssertEqual(size.shoeUK, 5.5)
+    }
+
+    func testKnownSizeDoesNotStackTheFitShift() {
+        var profile = ShopperProfile.sample
+        profile.knownTopSize = "S"
+        profile.fit = .oversized
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.letters.first, "S")
+        XCTAssertEqual(size.letters, ["S", "M"])
+    }
+
+    func testOversizedAlsoKeepsTheRegularSize() {
+        var profile = ShopperProfile.sample
+        profile.fit = .oversized
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.letters.first, "XL")
+        XCTAssertTrue(size.letters.contains("M"))
+    }
+
+    func testEuropeanShoeConvertsToUS() {
+        let shoes = FitEngine.shoeEquivalents(size: 42, system: .eu, fit: .mens)
+        XCTAssertEqual(shoes.us, 9)
+        XCTAssertEqual(shoes.uk, 8)
+        XCTAssertEqual(shoes.cm, 27)
+    }
+
+    func testSizeLabels() {
+        let size = FitEngine.make(.sample)
+        XCTAssertTrue(SizeMatch.matches(label: "M", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "XL", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "32", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "36", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "9.0", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "8", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "42", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "ONE SIZE", slot: .accessory, size: size, shoeLabels: .us))
+        XCTAssertFalse(TitleGate.allows("Kids Oxford Shirt", spec: spec(.top)))
+    }
+
+    func testColors() {
+        XCTAssertEqual(ColorFamily.detect("OFF WHITE"), .white)
+        XCTAssertEqual(ColorFamily.detect("NATURAL WHITE"), .white)
+        XCTAssertEqual(ColorFamily.detect("NAVY"), .navy)
+        XCTAssertEqual(ColorFamily.detect("DARK GRAY"), .gray)
+        XCTAssertNil(ColorFamily.detect(""))
+    }
+
+    func testHotWorkoutSkipsTheCoat() {
+        var profile = ShopperProfile.sample
+        profile.climate = .hot
+        profile.styles = [.athletic]
+        let plan = StyleEngine.plan(profile: profile, occasion: .workout, seed: 0)
+        XCTAssertFalse(plan.slots.contains { $0.slot == .outerwear })
+        XCTAssertTrue(plan.slots.contains { $0.slot == .top })
+        XCTAssertTrue(plan.slots.contains { $0.slot == .shoes })
+    }
+
+    func testWorkUpgradesStreet() {
+        var profile = ShopperProfile.sample
+        profile.styles = [.street]
+        profile.climate = .mild
+        let plan = StyleEngine.plan(profile: profile, occasion: .work, seed: 0)
+        let top = plan.slots.first { $0.slot == .top }
+        XCTAssertEqual(top?.queries.first, "oxford shirt")
+    }
+
+    func testDateForWomensUsesADressAndAFallback() {
+        var profile = ShopperProfile.sample
+        profile.department = .womens
+        profile.styles = [.classic]
+        let plan = StyleEngine.plan(profile: profile, occasion: .date, seed: 0)
+        XCTAssertTrue(plan.slots.contains { $0.slot == .dress })
+        XCTAssertFalse(plan.slots.contains { $0.slot == .top })
+        XCTAssertTrue(plan.fallbackSlots.contains { $0.slot == .top })
+    }
+
+    func testLowestPriceSkipsTheAvoidedColor() {
+        let plan = plan(allowed: [.navy, .white], base: .navy)
+        let offers = [
+            sampleOffer(id: "red", title: "Oxford shirt", color: .red, price: 10),
+            sampleOffer(id: "navy", title: "Oxford shirt", color: .navy, price: 40),
+        ]
+        let picks = Composer.compose(
+            slotOffers: [.top: offers],
+            plan: plan,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first?.chosen.id, "navy")
+    }
+
+    func testBestMatchRepairsDownToTheBudget() {
+        let plan = plan(allowed: [.navy, .white], base: .navy)
+        let offers = [
+            sampleOffer(id: "fancy", title: "Oxford shirt", color: .navy, price: 80),
+            sampleOffer(id: "plain", title: "Shirt", color: .navy, price: 25),
+        ]
+        let picks = Composer.compose(
+            slotOffers: [.top: offers],
+            plan: plan,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 50,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first?.chosen.id, "plain")
+        XCTAssertEqual(picks.first?.alternates.first?.id, "fancy")
+    }
+
+    func testShoesPreferANeutralOverTheAccent() {
+        var look = plan(allowed: [.navy, .pink, .black, .white], base: .navy, accent: .pink)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "shirt", title: "Oxford shirt", slot: .top, color: .navy, price: 30)],
+                .shoes: [
+                    sampleOffer(id: "pink", title: "Leather shoes", slot: .shoes, color: .pink, price: 40),
+                    sampleOffer(id: "black", title: "Leather shoes", slot: .shoes, color: .black, price: 45),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.id, "black")
+    }
+
+    func testSalePriceAndStockParsing() throws {
+        let offers = try FastRetailingParser.offers(
+            detail: Data(detailJSON.utf8),
+            stock: Data(stockJSON.utf8),
+            store: store,
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .us,
+            department: .mens,
+            rating: 4.5,
+            productID: "E1-000",
+            fallbackName: "Oxford Shirt"
+        )
+        XCTAssertEqual(offers.count, 2)
+        let navy = try XCTUnwrap(offers.first { $0.colorFamily == .navy })
+        XCTAssertEqual(navy.price, 20)
+        XCTAssertEqual(navy.compareAt, 40)
+        XCTAssertEqual(navy.discountPercent, 50)
+        XCTAssertTrue(navy.productURL.absoluteString.contains("colorDisplayCode=69"))
+        XCTAssertTrue(navy.productURL.absoluteString.contains("sizeDisplayCode=004"))
+        XCTAssertFalse(offers.contains { $0.sizeLabel == "XL" })
+    }
+
+    func testShopifyKeepsTheInStockSize() throws {
+        let offers = try ShopifyParser.offers(
+            from: Data(shopifyJSON.utf8),
+            domain: "www.allbirds.com",
+            fallbackBrand: "Allbirds",
+            slot: .shoes,
+            size: FitEngine.make(.sample)
+        )
+        XCTAssertEqual(offers.count, 1)
+        XCTAssertEqual(offers[0].sizeLabel, "9")
+        XCTAssertEqual(offers[0].price, 98)
+        XCTAssertEqual(offers[0].currency, "USD")
+        XCTAssertEqual(offers[0].productURL.host, "www.allbirds.com")
+    }
+
+    func testHongKongLinksIncludeZalora() {
+        let market = Markets.market(id: "hk")
+        XCTAssertEqual(market.fallbackID, "sg")
+        let titles = Markets.compareLinks(for: market, phrase: "oxford shirt").map(\.title)
+        XCTAssertTrue(titles.contains("Google Shopping"))
+        XCTAssertTrue(titles.contains("Zalora"))
+        XCTAssertTrue(titles.contains("Uniqlo"))
+        XCTAssertTrue(titles.contains("H&M"))
+    }
+
+    func testSwapRecalculatesTheTotal() {
+        let bundle = OutfitBundle(
+            id: UUID(),
+            occasion: .work,
+            objective: .bestMatch,
+            pieces: [SlotPick(
+                slot: .top,
+                chosen: sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 40),
+                alternates: [sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 25)]
+            )],
+            currency: "USD",
+            total: 40,
+            compareAtTotal: 40,
+            savings: 0,
+            budget: 100,
+            overBudget: false,
+            summary: "Classic",
+            fitNotes: [],
+            notice: nil,
+            missing: [],
+            sourceLine: "In stock at Uniqlo.",
+            compareLinks: [],
+            marketName: "United States",
+            shoppedMarketID: "us",
+            createdAt: Date()
+        )
+        let swapped = bundle.replacing(offerID: "b", in: .top)
+        XCTAssertEqual(swapped.total, 25)
+        XCTAssertEqual(swapped.pieces[0].chosen.id, "b")
+        XCTAssertEqual(swapped.pieces[0].alternates.first?.id, "a")
+    }
+}
+
+private func spec(_ slot: GarmentSlot) -> SlotSpec {
+    SlotSpec(slot: slot, title: slot.title, queries: ["oxford shirt"], include: ["oxford", "shirt", "leather", "shoe"], exclude: StyleEngine.excludes(for: slot), required: true)
+}
+
+private func plan(allowed: Set<ColorFamily>, base: ColorFamily, accent: ColorFamily? = nil) -> LookPlan {
+    LookPlan(
+        slots: [spec(.top)],
+        fallbackSlots: [],
+        color: ColorPlan(base: base, accent: accent, allowed: allowed, note: "Navy."),
+        summary: "Classic for work. Navy.",
+        searchPhrase: "men's oxford shirt"
+    )
+}
+
+private func sampleOffer(
+    id: String,
+    title: String,
+    slot: GarmentSlot = .top,
+    color: ColorFamily,
+    price: Double
+) -> Offer {
+    Offer(
+        id: id,
+        productID: id,
+        title: title,
+        brand: "Uniqlo",
+        slot: slot,
+        colorName: color.title,
+        colorFamily: color,
+        sizeLabel: slot == .shoes ? "9" : "M",
+        price: price,
+        compareAt: nil,
+        currency: "USD",
+        imageURL: nil,
+        productURL: URL(string: "https://www.uniqlo.com/us/en/products/\(id)/00")!,
+        lowStock: false,
+        rating: 4
+    )
+}
+
+private let store = Storefront(
+    brand: "Uniqlo",
+    host: "www.uniqlo.com",
+    country: "us",
+    language: "en",
+    clientID: "uq.us.web-spa"
+)
+
+private let detailJSON = """
+{"status":"ok","result":{"name":"Oxford Shirt","productId":"E1-000","priceGroup":"00","genderName":"MEN","l2s":[
+{"l2Id":"1","sales":true,"size":{"name":"M","displayCode":"004"},"color":{"name":"NAVY","displayCode":"69"},"prices":{"base":{"value":40,"currency":{"code":"USD"}},"promo":{"value":20,"currency":{"code":"USD"}},"isDualPrice":true}},
+{"l2Id":"2","sales":true,"size":{"name":"M","displayCode":"004"},"color":{"name":"RED","displayCode":"05"},"prices":{"base":{"value":40,"currency":{"code":"USD"}},"promo":{"value":40,"currency":{"code":"USD"}},"isDualPrice":false}},
+{"l2Id":"3","sales":true,"size":{"name":"XL","displayCode":"006"},"color":{"name":"NAVY","displayCode":"69"},"prices":{"base":{"value":40,"currency":{"code":"USD"}},"promo":{"value":40,"currency":{"code":"USD"}}}}
+]}}
+"""
+
+private let stockJSON = """
+{"status":"ok","result":{"1":{"statusCode":"IN_STOCK"},"2":{"statusCode":"IN_STOCK"},"3":{"statusCode":"STOCK_OUT"}}}
+"""
+
+private let shopifyJSON = """
+{"resources":{"results":{"products":[{"title":"Men's Wool Runner","handle":"mens-wool-runner","vendor":"Allbirds","available":true,"price":"98.00","image":"https://cdn.shopify.com/runner.jpg","url":"/products/mens-wool-runner","options":[{"name":"Size"}],"variants":[
+{"title":"8","price":"98.00","available":false,"option1":"8"},
+{"title":"9","price":"98.00","available":true,"option1":"9"}
+]}]}}}
+"""

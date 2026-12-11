@@ -1,0 +1,303 @@
+import Foundation
+
+struct ListedProduct {
+    var productID: String
+    var priceGroup: String
+    var name: String
+    var gender: String?
+    var sizeNames: [String]
+    var price: Double
+    var compareAt: Double?
+    var currency: String
+    var rating: Double?
+}
+
+struct FastRetailingClient: Sendable {
+    var http: HTTPClient
+
+    func listing(store: Storefront, query: String) async -> (items: [ListedProduct], reached: Bool) {
+        guard var components = URLComponents(string: store.searchURL?.absoluteString ?? "") else {
+            return ([], false)
+        }
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "limit", value: "24"),
+            URLQueryItem(name: "offset", value: "0"),
+            URLQueryItem(name: "httpFailure", value: "true"),
+        ]
+        guard let url = components.url else { return ([], false) }
+        let request = FormeHTTP.request(url: url, clientID: store.clientID, timeout: 12)
+        do {
+            let data = try await http.data(request)
+            let items = try FastRetailingParser.listings(from: data)
+            return (items, true)
+        } catch {
+            return ([], false)
+        }
+    }
+
+    func offers(
+        store: Storefront,
+        product: ListedProduct,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) async -> [Offer] {
+        guard let root = store.searchURL else { return [] }
+        let detailURL = root.appendingPathComponent(product.productID).appendingPathComponent("price-groups").appendingPathComponent(product.priceGroup)
+        var stockComponents = URLComponents(url: detailURL.appendingPathComponent("stock"), resolvingAgainstBaseURL: false)
+        stockComponents?.queryItems = [URLQueryItem(name: "httpFailure", value: "true")]
+        guard let stockURL = stockComponents?.url else { return [] }
+        async let detailData = http.data(FormeHTTP.request(url: detailURL, clientID: store.clientID, timeout: 12))
+        async let stockData = http.data(FormeHTTP.request(url: stockURL, clientID: store.clientID, timeout: 12))
+        do {
+            return try FastRetailingParser.offers(
+                detail: await detailData,
+                stock: await stockData,
+                store: store,
+                slot: slot,
+                size: size,
+                shoeLabels: shoeLabels,
+                department: department,
+                rating: product.rating,
+                productID: product.productID,
+                fallbackName: product.name
+            )
+        } catch {
+            return []
+        }
+    }
+}
+
+enum FastRetailingParser {
+    static func listings(from data: Data) throws -> [ListedProduct] {
+        let decoded = try JSONDecoder().decode(FRSearch.self, from: data)
+        guard decoded.status == "ok" else { throw HTTPFailure(status: 0) }
+        return (decoded.result?.items ?? []).compactMap { item in
+            guard let money = item.prices?.current else { return nil }
+            let compare = item.prices?.compareAt
+            return ListedProduct(
+                productID: item.productId,
+                priceGroup: item.priceGroup ?? "00",
+                name: item.name,
+                gender: item.genderName ?? item.genderCategory,
+                sizeNames: (item.sizes ?? []).compactMap(\.name),
+                price: money.value,
+                compareAt: compare,
+                currency: money.currency.code,
+                rating: item.rating?.average
+            )
+        }
+    }
+
+    static func offers(
+        detail data: Data,
+        stock stockData: Data,
+        store: Storefront,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department,
+        rating: Double?,
+        productID: String,
+        fallbackName: String
+    ) throws -> [Offer] {
+        let detail = try JSONDecoder().decode(FRDetail.self, from: data)
+        guard detail.status == "ok", let result = detail.result else { throw HTTPFailure(status: 0) }
+        let gender = result.genderName ?? result.genderCategory
+        guard accepts(gender: gender, department: department) else { return [] }
+        let name = result.name ?? fallbackName
+        let resolvedID = result.productId ?? productID
+        guard TitleGate.allows(name, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
+            return []
+        }
+        let stocks = (try? JSONDecoder().decode(FRStockResponse.self, from: stockData).result) ?? [:]
+        var offers: [Offer] = []
+        for variant in result.l2s ?? [] {
+            if variant.sales == false { continue }
+            let stock = stocks[variant.l2Id.value]
+            let code = stock?.statusCode ?? ""
+            guard code == "IN_STOCK" || code == "LOW_STOCK" else { continue }
+            let sizeName = variant.size?.name ?? ""
+            guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            guard let current = variant.prices?.current else { continue }
+            let compare = variant.prices?.compareAt
+            let colorName = variant.color?.name ?? ""
+            let image = imageURL(result.images, colorCode: variant.color?.displayCode)
+            guard let page = store.productURL(
+                productID: resolvedID,
+                priceGroup: result.priceGroup ?? "00",
+                colorCode: variant.color?.displayCode,
+                sizeCode: variant.size?.displayCode
+            ) else { continue }
+            offers.append(Offer(
+                id: "\(store.brand)|\(resolvedID)|\(variant.l2Id.value)",
+                productID: resolvedID,
+                title: name,
+                brand: store.brand,
+                slot: slot,
+                colorName: colorName,
+                colorFamily: ColorFamily.detect(colorName),
+                sizeLabel: sizeName,
+                price: current.value,
+                compareAt: compare,
+                currency: current.currency.code,
+                imageURL: image,
+                productURL: page,
+                lowStock: code == "LOW_STOCK",
+                rating: rating ?? result.rating?.average
+            ))
+        }
+        return offers
+    }
+
+    static func accepts(gender raw: String?, department: Department) -> Bool {
+        let gender = (raw ?? "").uppercased()
+        if gender.contains("KID") || gender.contains("BABY") || gender.contains("BOY") || gender.contains("GIRL") {
+            return false
+        }
+        switch department {
+        case .all:
+            return true
+        case .mens:
+            return gender.isEmpty || gender == "MEN" || gender == "MAN" || gender == "UNISEX"
+        case .womens:
+            return gender.isEmpty || gender == "WOMEN" || gender == "UNISEX"
+        }
+    }
+
+    private static func imageURL(_ images: FRImages?, colorCode: String?) -> URL? {
+        guard let main = images?.main else { return nil }
+        if let colorCode, let url = main[colorCode]?.image.flatMap(URL.init(string:)) { return url }
+        return main.values.compactMap { $0.image.flatMap(URL.init(string:)) }.first
+    }
+}
+
+private struct FRSearch: Decodable {
+    var status: String
+    var result: FRSearchResult?
+}
+
+private struct FRSearchResult: Decodable {
+    var items: [FRItem]?
+}
+
+private struct FRItem: Decodable {
+    var productId: String
+    var priceGroup: String?
+    var name: String
+    var genderName: String?
+    var genderCategory: String?
+    var sizes: [FRNamed]?
+    var prices: FRPrices?
+    var rating: FRRating?
+}
+
+private struct FRDetail: Decodable {
+    var status: String
+    var result: FRDetailResult?
+}
+
+private struct FRDetailResult: Decodable {
+    var name: String?
+    var productId: String?
+    var priceGroup: String?
+    var genderName: String?
+    var genderCategory: String?
+    var l2s: [FRL2]?
+    var images: FRImages?
+    var rating: FRRating?
+}
+
+private struct FRL2: Decodable {
+    var l2Id: FlexString
+    var sales: Bool?
+    var size: FRNamed?
+    var color: FRNamed?
+    var prices: FRPrices?
+}
+
+private struct FRNamed: Decodable {
+    var name: String?
+    var displayCode: String?
+}
+
+private struct FRPrices: Decodable {
+    var base: FRMoney?
+    var promo: FRMoney?
+    var isDualPrice: Bool?
+
+    var current: FRMoney? {
+        guard let base else { return promo }
+        if let promo, promo.value > 0, promo.value + 0.009 < base.value { return promo }
+        return base
+    }
+
+    var compareAt: Double? {
+        guard let base, let promo, promo.value > 0, promo.value + 0.009 < base.value else { return nil }
+        return base.value
+    }
+}
+
+private struct FRMoney: Decodable {
+    var value: Double
+    var currency: FRCurrency
+}
+
+private struct FRCurrency: Decodable {
+    var code: String
+}
+
+private struct FRRating: Decodable {
+    var average: Double?
+}
+
+private struct FRImages: Decodable {
+    var main: [String: FRImage]?
+}
+
+private struct FRImage: Decodable {
+    var image: String?
+
+    init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let text = try? single.decode(String.self) {
+            image = text
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        image = try container.decodeIfPresent(String.self, forKey: .image)
+    }
+
+    private enum CodingKeys: String, CodingKey { case image }
+}
+
+private struct FRStockResponse: Decodable {
+    var status: String?
+    var result: [String: FRStock]?
+}
+
+private struct FRStock: Decodable {
+    var statusCode: String?
+}
+
+struct FlexString: Decodable {
+    var value: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode(String.self) {
+            value = text
+            return
+        }
+        if let number = try? container.decode(Int.self) {
+            value = String(number)
+            return
+        }
+        if let number = try? container.decode(Double.self) {
+            value = String(Int(number))
+            return
+        }
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Expected a string id")
+    }
+}

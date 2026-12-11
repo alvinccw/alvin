@@ -1,0 +1,112 @@
+import Foundation
+
+public enum Markets {
+    public static let all: [Market] = [
+        make("sg", "Singapore", "SGD", 180, 10, 40...800, "sg", "en", .us, nil, false, "English catalog, and the closest live one to Hong Kong."),
+        make("hk", "Hong Kong", "HKD", 900, 50, 200...4000, "hk", "en", .cm, "sg", false, "If Uniqlo Hong Kong blocks the app, prices fall back to Singapore. Local shops stay linked."),
+        make("my", "Malaysia", "MYR", 450, 20, 80...2000, "my", "en", .us, nil, false, "Uniqlo Malaysia, in ringgit."),
+        make("jp", "Japan", "JPY", 15000, 1000, 3000...80000, "jp", "ja", .cm, nil, false, "Uniqlo and GU, tax included."),
+        make("kr", "South Korea", "KRW", 160000, 5000, 20000...800000, "kr", "ko", .cm, nil, false, "Uniqlo Korea."),
+        make("au", "Australia", "AUD", 220, 10, 40...900, "au", "en", .us, nil, false, "Uniqlo Australia."),
+        make("us", "United States", "USD", 160, 10, 40...800, "us", "en", .us, nil, true, "Uniqlo, GU, and a few US boutiques that publish stock."),
+        make("ca", "Canada", "CAD", 200, 10, 40...900, "ca", "en", .us, nil, false, "Uniqlo Canada."),
+        make("uk", "United Kingdom", "GBP", 140, 10, 30...700, "uk", "en", .uk, nil, false, "Uniqlo UK. Shoe labels are UK sizes."),
+        make("fr", "France", "EUR", 150, 10, 30...700, "fr", "fr", .eu, nil, false, "Uniqlo France."),
+        make("de", "Germany", "EUR", 150, 10, 30...700, "de", "de", .eu, nil, false, "Uniqlo Germany."),
+    ]
+
+    public static func market(id: String) -> Market {
+        all.first { $0.id == id } ?? all[0]
+    }
+
+    public static func compareLinks(for market: Market, phrase: String) -> [WebCompare] {
+        let query = QueryEscape.encode(phrase)
+        var links: [WebCompare] = []
+        if let url = URL(string: "https://www.google.com/search?tbm=shop&hl=en&gl=\(market.googleRegion)&q=\(query)") {
+            links.append(WebCompare(title: "Google Shopping", url: url))
+        }
+        if let front = market.uniqlo,
+           let url = URL(string: "https://www.uniqlo.com/\(front.country)/\(front.language)/search?q=\(query)") {
+            links.append(WebCompare(title: "Uniqlo", url: url))
+        }
+        if let url = URL(string: "https://www.asos.com/search/?q=\(query)") {
+            links.append(WebCompare(title: "ASOS", url: url))
+        }
+        if let host = amazonHosts[market.id], let url = URL(string: "https://\(host)/s?k=\(query)") {
+            links.append(WebCompare(title: "Amazon", url: url))
+        }
+        if let host = zaloraHosts[market.id], let url = URL(string: "https://\(host)/catalog/?q=\(query)") {
+            links.append(WebCompare(title: "Zalora", url: url))
+        }
+        if let path = zaraPaths[market.id], let url = URL(string: "https://www.zara.com/\(path)/search?searchTerm=\(query)") {
+            links.append(WebCompare(title: "Zara", url: url))
+        }
+        if let path = hmPaths[market.id], let url = URL(string: "https://www2.hm.com/\(path)/search-results.html?q=\(query)") {
+            links.append(WebCompare(title: "H&M", url: url))
+        }
+        return links
+    }
+
+    private static let amazonHosts = [
+        "us": "www.amazon.com", "uk": "www.amazon.co.uk", "de": "www.amazon.de",
+        "fr": "www.amazon.fr", "jp": "www.amazon.co.jp", "au": "www.amazon.com.au",
+        "ca": "www.amazon.ca", "sg": "www.amazon.sg",
+    ]
+    private static let zaloraHosts = [
+        "sg": "www.zalora.sg", "my": "www.zalora.com.my", "hk": "www.zalora.com.hk",
+    ]
+    private static let zaraPaths = [
+        "us": "us/en", "uk": "uk/en", "hk": "hk/en", "sg": "sg/en", "ca": "ca/en",
+        "au": "au/en", "fr": "fr/en", "de": "de/en", "jp": "jp/en", "kr": "kr/en", "my": "my/en",
+    ]
+    private static let hmPaths = [
+        "us": "en_us", "uk": "en_gb", "sg": "en_sg", "hk": "en_hk", "au": "en_au",
+        "ca": "en_ca", "fr": "fr_fr", "de": "de_de", "my": "en_asia1",
+    ]
+
+    private static func make(
+        _ id: String,
+        _ name: String,
+        _ currency: String,
+        _ budget: Double,
+        _ step: Double,
+        _ range: ClosedRange<Double>,
+        _ country: String,
+        _ language: String,
+        _ shoes: ShoeSystem,
+        _ fallback: String?,
+        _ shopify: Bool,
+        _ detail: String
+    ) -> Market {
+        let clientCountry = country == "uk" ? "gb" : country
+        let uniqlo = Storefront(
+            brand: "Uniqlo",
+            host: "www.uniqlo.com",
+            country: country,
+            language: language,
+            clientID: "uq.\(clientCountry).web-spa"
+        )
+        let gu = Storefront(
+            brand: "GU",
+            host: "www.gu-global.com",
+            country: country,
+            language: language,
+            clientID: "gu.\(clientCountry).web-spa"
+        )
+        return Market(
+            id: id,
+            name: name,
+            currency: currency,
+            defaultBudget: budget,
+            budgetStep: step,
+            budgetRange: range,
+            uniqlo: uniqlo,
+            gu: id == "hk" ? nil : gu,
+            allowsShopify: shopify,
+            googleRegion: id == "uk" ? "uk" : id,
+            shoeLabels: shoes,
+            fallbackID: fallback,
+            detail: detail
+        )
+    }
+}
