@@ -1,0 +1,254 @@
+import Foundation
+
+public actor HuntService {
+    private let http: HTTPClient
+    private let fast: FastRetailingClient
+    private let shopify: ShopifyClient
+
+    public init() {
+        let http = HTTPClient()
+        self.http = http
+        self.fast = FastRetailingClient(http: http)
+        self.shopify = ShopifyClient(http: http)
+    }
+
+    public func dress(
+        profile: ShopperProfile,
+        occasion: Occasion,
+        objective: HuntObjective,
+        seed: Int = 0,
+        excluding: Set<String> = []
+    ) async -> OutfitBundle {
+        let asked = Markets.market(id: profile.marketID)
+        let size = FitEngine.make(profile)
+        let plan = StyleEngine.plan(profile: profile, occasion: occasion, seed: seed)
+
+        var shopped = asked
+        var collected = await collect(plan.slots, profile: profile, market: asked, size: size)
+        var notice: String?
+
+        let nothingInStock = collected.offers.values.allSatisfy(\.isEmpty)
+        if let fallback = Markets.alternateWhenSilent(asked, reached: collected.reached, foundSomething: !nothingInStock) {
+            let second = await collect(plan.slots, profile: profile, market: fallback, size: size)
+            if second.offers.values.contains(where: { !$0.isEmpty }) || second.reached {
+                collected = second
+                shopped = fallback
+                notice = Markets.fallbackNotice(asked: asked, shopped: fallback)
+            }
+        }
+
+        let dressSpec = plan.slots.contains { $0.slot == .dress }
+        let dressEmpty = (collected.offers[.dress] ?? []).isEmpty
+        if dressSpec && dressEmpty && !plan.fallbackSlots.isEmpty {
+            let separates = await collect(plan.fallbackSlots, profile: profile, market: shopped, size: size)
+            for (slot, offers) in separates.offers {
+                collected.offers[slot, default: []].append(contentsOf: offers)
+            }
+            if separates.reached { collected.reached = true }
+        }
+
+        let budget = shopped.id == asked.id ? profile.budget : shopped.defaultBudget
+        if shopped.id != asked.id {
+            let money = Format.money(budget, shopped.currency)
+            notice = [notice, "The budget used here is \(money), a usual outfit in \(shopped.name)."]
+                .compactMap { $0 }
+                .joined(separator: " ")
+        }
+
+        let picks = Composer.compose(
+            slotOffers: collected.offers,
+            plan: plan,
+            objective: objective,
+            currency: shopped.currency,
+            budget: budget,
+            excluding: excluding
+        )
+
+        let gotDress = picks.contains { $0.slot == .dress }
+        let required: [GarmentSlot] = dressSpec && gotDress ? [.dress, .shoes] : [.top, .bottom, .shoes]
+        let missing = required.filter { slot in !picks.contains { $0.slot == slot } }.map(\.title)
+
+        if picks.isEmpty {
+            let line = "Nothing in your size was in stock. The links below search the rest of the web."
+            notice = [notice, line].compactMap { $0 }.joined(separator: " ")
+        } else if !missing.isEmpty {
+            let line = "No \(missing.joined(separator: ", ").lowercased()) in your size was in stock."
+            notice = [notice, line].compactMap { $0 }.joined(separator: " ")
+        }
+
+        let brands = Array(Set(picks.map(\.chosen.brand))).sorted()
+        let sourceLine = brands.isEmpty
+            ? "No store confirmed stock for this search."
+            : "In stock at \(brands.joined(separator: ", "))."
+        let total = picks.reduce(0) { $0 + $1.chosen.price }
+        let compare = picks.reduce(0) { $0 + ($1.chosen.compareAt ?? $1.chosen.price) }
+
+        return OutfitBundle(
+            id: UUID(),
+            occasion: occasion,
+            objective: objective,
+            pieces: picks,
+            currency: shopped.currency,
+            total: total,
+            compareAtTotal: compare,
+            savings: max(0, compare - total),
+            budget: budget,
+            overBudget: total > budget + 0.5,
+            summary: plan.summary,
+            fitNotes: size.notes,
+            notice: notice,
+            missing: missing,
+            sourceLine: sourceLine,
+            compareLinks: Markets.compareLinks(for: asked, phrase: plan.searchPhrase),
+            marketName: shopped.name,
+            shoppedMarketID: shopped.id,
+            createdAt: Date()
+        )
+    }
+
+    public func hunt(
+        query: String,
+        slot: GarmentSlot,
+        profile: ShopperProfile,
+        objective: HuntObjective
+    ) async -> HuntResult {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return HuntResult(offers: [], notice: nil) }
+        let asked = Markets.market(id: profile.marketID)
+        var market = asked
+        let size = FitEngine.make(profile)
+        let plan = StyleEngine.plan(profile: profile, occasion: profile.occasions.first ?? .everyday, seed: 0)
+        let spec = SlotSpec(
+            slot: slot,
+            title: slot.title,
+            queries: [trimmed],
+            include: [],
+            exclude: StyleEngine.excludes(for: slot),
+            required: true
+        )
+        var collected = await collect([spec], profile: profile, market: market, size: size, localize: false)
+        let found = !(collected.offers[slot] ?? []).isEmpty
+        if let fallback = Markets.alternateWhenSilent(market, reached: collected.reached, foundSomething: found) {
+            let second = await collect([spec], profile: profile, market: fallback, size: size, localize: false)
+            if second.reached || !(second.offers[slot] ?? []).isEmpty {
+                collected = second
+                market = fallback
+            }
+        }
+        let offers = Array(Ranker.prepare(
+            collected.offers[slot] ?? [],
+            spec: spec,
+            plan: plan,
+            objective: objective,
+            currency: market.currency,
+            excluding: []
+        ).prefix(30))
+        return HuntResult(offers: offers, notice: Markets.fallbackNotice(asked: asked, shopped: market))
+    }
+
+    private func collect(
+        _ specs: [SlotSpec],
+        profile: ShopperProfile,
+        market: Market,
+        size: SizeProfile,
+        localize: Bool = true
+    ) async -> (offers: [GarmentSlot: [Offer]], reached: Bool) {
+        var grouped: [GarmentSlot: [Offer]] = [:]
+        var reached = false
+        await withTaskGroup(of: (GarmentSlot, [Offer], Bool).self) { group in
+            for spec in specs {
+                group.addTask {
+                    await self.slotOffers(spec, profile: profile, market: market, size: size, localize: localize)
+                }
+            }
+            for await (slot, offers, ok) in group {
+                grouped[slot, default: []].append(contentsOf: offers)
+                if ok { reached = true }
+            }
+        }
+        return (grouped, reached)
+    }
+
+    private func slotOffers(
+        _ spec: SlotSpec,
+        profile: ShopperProfile,
+        market: Market,
+        size: SizeProfile,
+        localize: Bool
+    ) async -> (GarmentSlot, [Offer], Bool) {
+        var queries = spec.queries
+        if localize, let language = market.uniqlo?.language {
+            queries = spec.queries.map { Queries.localized($0, language: language) }
+        }
+        var reached = false
+        var tagged: [(Storefront, ListedProduct)] = []
+        let stores = [market.uniqlo, market.gu].compactMap { $0 }
+        let client = fast
+
+        for (index, english) in spec.queries.enumerated() {
+            if index > 0, tagged.count >= 4 { break }
+            let query = index < queries.count ? queries[index] : english
+            await withTaskGroup(of: (Bool, Storefront, [ListedProduct]).self) { group in
+                for store in stores {
+                    group.addTask {
+                        let result = await client.listing(store: store, query: query)
+                        return (result.reached, store, result.items)
+                    }
+                }
+                for await (ok, store, items) in group {
+                    if ok { reached = true }
+                    for item in items where FastRetailingParser.accepts(gender: item.gender, department: profile.department) {
+                        tagged.append((store, item))
+                    }
+                }
+            }
+        }
+
+        var seen = Set<String>()
+        tagged = tagged.filter { seen.insert("\($0.0.brand)|\($0.1.productID)").inserted }
+        tagged = tagged.filter { TitleGate.allows($0.1.name, spec: spec) }
+        tagged = tagged.filter { pair in
+            pair.1.sizeNames.isEmpty || pair.1.sizeNames.contains {
+                SizeMatch.matches(label: $0, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
+            }
+        }
+        tagged.sort { lhs, rhs in
+            let left = includeHits(lhs.1.name, spec)
+            let right = includeHits(rhs.1.name, spec)
+            if left != right { return left > right }
+            return lhs.1.price < rhs.1.price
+        }
+        let shortlist = Array(tagged.prefix(4))
+
+        var offers: [Offer] = []
+        await withTaskGroup(of: [Offer].self) { group in
+            for (store, product) in shortlist {
+                group.addTask {
+                    await client.offers(
+                        store: store,
+                        product: product,
+                        slot: spec.slot,
+                        size: size,
+                        shoeLabels: market.shoeLabels,
+                        department: profile.department
+                    )
+                }
+            }
+            for await list in group {
+                offers.append(contentsOf: list)
+            }
+        }
+
+        if market.allowsShopify, let query = spec.queries.first {
+            let shop = await shopify.offers(query: query, slot: spec.slot, size: size, market: market)
+            if shop.reached { reached = true }
+            offers.append(contentsOf: shop.offers.filter { $0.currency == market.currency })
+        }
+        return (spec.slot, offers, reached)
+    }
+
+    private func includeHits(_ name: String, _ spec: SlotSpec) -> Int {
+        let hay = name.lowercased()
+        return spec.include.filter { hay.contains($0) }.count
+    }
+}
