@@ -70,11 +70,19 @@ struct YouView: View {
                     }
                     SectionLabel(text: "Colors you like")
                     ChoiceGrid(items: Array(ColorFamily.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { draft.lovedColors.contains($0) }) { item in
-                        toggle(&draft.lovedColors, item, other: &draft.avoidedColors)
+                        var loved = draft.lovedColors
+                        var avoided = draft.avoidedColors
+                        toggle(&loved, item, other: &avoided)
+                        draft.lovedColors = loved
+                        draft.avoidedColors = avoided
                     }
                     SectionLabel(text: "Colors you won't wear")
                     ChoiceGrid(items: Array(ColorFamily.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { draft.avoidedColors.contains($0) }) { item in
-                        toggle(&draft.avoidedColors, item, other: &draft.lovedColors)
+                        var loved = draft.lovedColors
+                        var avoided = draft.avoidedColors
+                        toggle(&avoided, item, other: &loved)
+                        draft.lovedColors = loved
+                        draft.avoidedColors = avoided
                     }
                     SectionLabel(text: "Occasions")
                     ChoiceGrid(items: Array(Occasion.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { draft.occasions.contains($0) }) { item in
