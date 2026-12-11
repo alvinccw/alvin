@@ -85,6 +85,12 @@ final class AppModel {
             excluding: excluding
         )
         guard token == dressGeneration else { return }
+        // A cancelled search must not replace the outfit with an empty result.
+        guard !Task.isCancelled else {
+            isWorking = false
+            statusLine = ""
+            return
+        }
         bundle = result
         isWorking = false
         statusLine = ""

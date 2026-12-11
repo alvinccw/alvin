@@ -56,7 +56,7 @@ struct TodayView: View {
                 .padding(22)
             }
             .background(FormeColor.paper)
-            .refreshable { await model.anotherLook() }
+            .refreshable { model.refresh() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let bundle = model.bundle {
