@@ -59,9 +59,13 @@ final class AppModel {
     }
 
     func refresh() {
+        Task { await anotherLook() }
+    }
+
+    func anotherLook() async {
         seed += 1
         let excluding = Set(bundle?.pieces.map(\.chosen.productID) ?? [])
-        Task { await dress(excluding: excluding) }
+        await dress(excluding: excluding)
     }
 
     func dress(excluding: Set<String>) async {

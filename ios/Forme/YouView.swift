@@ -115,6 +115,7 @@ struct YouView: View {
                 .padding(22)
             }
             .background(FormeColor.paper)
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 

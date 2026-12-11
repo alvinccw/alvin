@@ -30,6 +30,7 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            progress
             if page > 0 {
                 HStack {
                     Button {
@@ -40,8 +41,9 @@ struct OnboardingView: View {
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
                     Spacer()
-                    Text("\(page) of \(lastPage)")
+                    Text("\(page + 1) of \(lastPage + 1)")
                         .font(FormeFont.sans(13, weight: .semibold))
                         .foregroundStyle(FormeColor.muted)
                 }
@@ -54,6 +56,7 @@ struct OnboardingView: View {
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollDismissesKeyboard(.interactively)
             PrimaryButton(title: page == lastPage ? "Find my outfit" : (page == 0 ? "Start" : "Continue"), action: advance)
                 .disabled(!canContinue)
                 .opacity(canContinue ? 1 : 0.45)
@@ -61,6 +64,19 @@ struct OnboardingView: View {
                 .padding(.bottom, 16)
         }
         .background(FormeColor.paper.ignoresSafeArea())
+    }
+
+    private var progress: some View {
+        HStack(spacing: 6) {
+            ForEach(0...lastPage, id: \.self) { index in
+                Capsule()
+                    .fill(index <= page ? FormeColor.ink : FormeColor.line)
+                    .frame(height: 3)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 12)
+        .accessibilityLabel("Step \(page + 1) of \(lastPage + 1)")
     }
 
     @ViewBuilder
@@ -71,7 +87,7 @@ struct OnboardingView: View {
         case 1:
             who
         case 2:
-            body
+            measurements
         case 3:
             taste
         case 4:
@@ -103,7 +119,7 @@ struct OnboardingView: View {
             ChoiceGrid(items: Array(Department.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
                 department = item
                 if !shoeFitTouched {
-                    shoeFit = item == .mens ? .mens : .womens
+                    shoeFit = item == .womens ? .womens : .mens
                 }
             }
             SectionLabel(text: "The shoe size you type is")
@@ -115,7 +131,7 @@ struct OnboardingView: View {
         .padding(.top, 8)
     }
 
-    private var body: some View {
+    private var measurements: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("How you're built")
                 .font(FormeFont.display(34))
