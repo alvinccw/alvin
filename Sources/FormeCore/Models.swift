@@ -11,6 +11,15 @@ public enum Department: String, Codable, CaseIterable, Sendable, Hashable, Ident
         case .all: "Both"
         }
     }
+
+    /// Men's and women's clothes use that shoe scale. Both keeps the scale already stored.
+    public func shoeFit(keeping current: ShoeFit) -> ShoeFit {
+        switch self {
+        case .womens: .womens
+        case .mens: .mens
+        case .all: current
+        }
+    }
 }
 
 public enum ShoeFit: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {

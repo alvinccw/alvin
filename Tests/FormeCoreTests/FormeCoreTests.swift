@@ -94,6 +94,12 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(plan.slots.contains { $0.slot == .shoes })
     }
 
+    func testBothKeepsTheShoeScale() {
+        XCTAssertEqual(Department.womens.shoeFit(keeping: .mens), .womens)
+        XCTAssertEqual(Department.mens.shoeFit(keeping: .womens), .mens)
+        XCTAssertEqual(Department.all.shoeFit(keeping: .womens), .womens)
+    }
+
     func testWorkUpgradesStreet() {
         var profile = ShopperProfile.sample
         profile.styles = [.street]

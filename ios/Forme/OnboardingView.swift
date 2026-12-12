@@ -7,6 +7,7 @@ struct OnboardingView: View {
     @State private var page = 0
     @State private var name = ""
     @State private var department: Department?
+    @State private var shoeFit: ShoeFit = .mens
     @State private var metric = true
     @State private var heightCM = 170.0
     @State private var weightKG = 65.0
@@ -119,6 +120,10 @@ struct OnboardingView: View {
             FieldBlock(title: t("Name, if you want"), text: $name, prompt: t("Optional"))
             SectionLabel(text: t("Clothes"))
             ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { department = $0 }
+            if department == .all {
+                SectionLabel(text: t("Shoe size is"))
+                ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { shoeFit = $0 }
+            }
             Picker(t("Units"), selection: $metric) {
                 Text("cm, kg").tag(true)
                 Text("ft, lb").tag(false)
@@ -185,7 +190,7 @@ struct OnboardingView: View {
             weightKG: weightKG,
             shoeSize: shoeSize,
             shoeSystem: shoeSystem,
-            shoeFit: department == .womens ? .womens : .mens,
+            shoeFit: department.shoeFit(keeping: shoeFit),
             fit: fit,
             styles: [style],
             lovedColors: [],
