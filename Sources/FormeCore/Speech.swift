@@ -1,6 +1,6 @@
 import Foundation
 
-enum Speech {
+public enum Speech {
     static func line(_ key: Key, language: String) -> String {
         switch key {
         case .nothingInStock:
