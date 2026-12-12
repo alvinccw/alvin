@@ -119,7 +119,10 @@ struct OnboardingView: View {
                 .font(FormeFont.display(34))
             FieldBlock(title: t("Name, if you want"), text: $name, prompt: t("Optional"))
             SectionLabel(text: t("Clothes"))
-            ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { department = $0 }
+            ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
+                department = item
+                shoeFit = item.shoeFit(keeping: shoeFit)
+            }
             if department == .all {
                 SectionLabel(text: t("Shoe size is"))
                 ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { shoeFit = $0 }
