@@ -21,19 +21,19 @@ public enum StyleEngine {
         }
 
         if occasion == .work && (style == .street || style == .athletic || style == .coastal) {
-            shape.top = [Queries.oxford, Queries.polo]
-            shape.bottom = [Queries.chino, Queries.trousers]
+            shape.top = [Queries.oxford, Queries.polo, Queries.tee]
+            shape.bottom = [Queries.chino, Queries.trousers, Queries.jeans]
             shape.shoes = [Queries.leather, Queries.sneakers]
             shape.extra = [Queries.belt]
             shape.dress = nil
-            shape.outer = cold ? [Queries.coat] : [Queries.blazer]
+            shape.outer = cold ? [Queries.coat] : [Queries.blazer, Queries.jacket]
         }
 
         if occasion == .evening {
-            shape.top = [Queries.dressShirt, Queries.oxford]
-            shape.bottom = [Queries.trousers]
-            shape.shoes = [Queries.leather]
-            shape.outer = [Queries.blazer]
+            shape.top = [Queries.dressShirt, Queries.oxford, Queries.polo]
+            shape.bottom = [Queries.trousers, Queries.chino]
+            shape.shoes = [Queries.leather, Queries.sneakers]
+            shape.outer = [Queries.blazer, Queries.jacket]
             shape.extra = [Queries.belt]
         }
 
@@ -61,21 +61,21 @@ public enum StyleEngine {
         var fallback: [SlotSpec] = []
 
         if wantsDress, let dress = shape.dress {
-            if !shape.outer.isEmpty { slots.append(spec(.outerwear, shape.outer, required: false)) }
-            slots.append(spec(.dress, dress, required: true))
-            slots.append(spec(.shoes, shape.shoes, required: true))
-            slots.append(spec(.accessory, shape.extra, required: false))
+            if !shape.outer.isEmpty { slots.append(spec(.outerwear, shape.outer, required: false, seed: seed)) }
+            slots.append(spec(.dress, dress, required: true, seed: seed))
+            slots.append(spec(.shoes, shape.shoes, required: true, seed: seed))
+            slots.append(spec(.accessory, shape.extra, required: false, seed: seed))
             fallback = [
-                spec(.top, shape.top, required: true),
-                spec(.bottom, shape.bottom, required: true),
-                spec(.shoes, shape.shoes, required: true),
+                spec(.top, shape.top, required: true, seed: seed),
+                spec(.bottom, shape.bottom, required: true, seed: seed),
+                spec(.shoes, shape.shoes, required: true, seed: seed),
             ]
         } else {
-            if !shape.outer.isEmpty { slots.append(spec(.outerwear, shape.outer, required: false)) }
-            slots.append(spec(.top, shape.top, required: true))
-            slots.append(spec(.bottom, shape.bottom, required: true))
-            slots.append(spec(.shoes, shape.shoes, required: true))
-            slots.append(spec(.accessory, shape.extra, required: false))
+            if !shape.outer.isEmpty { slots.append(spec(.outerwear, shape.outer, required: false, seed: seed)) }
+            slots.append(spec(.top, shape.top, required: true, seed: seed))
+            slots.append(spec(.bottom, shape.bottom, required: true, seed: seed))
+            slots.append(spec(.shoes, shape.shoes, required: true, seed: seed))
+            slots.append(spec(.accessory, shape.extra, required: false, seed: seed))
         }
 
         let who = profile.department == .womens ? "women's" : profile.department == .mens ? "men's" : ""
@@ -133,29 +133,33 @@ public enum StyleEngine {
     private static func silhouette(for style: StyleID) -> Silhouette {
         switch style {
         case .quiet:
-            Silhouette(top: [Queries.tee, Queries.oxford], bottom: [Queries.chino, Queries.trousers], shoes: [Queries.sneakers], outer: [Queries.cardigan], extra: [Queries.socks], dress: [Queries.dress])
+            Silhouette(top: [Queries.tee, Queries.oxford, Queries.knit], bottom: [Queries.chino, Queries.trousers, Queries.jeans], shoes: [Queries.sneakers, Queries.leather], outer: [Queries.cardigan, Queries.jacket], extra: [Queries.socks], dress: [Queries.dress])
         case .classic:
-            Silhouette(top: [Queries.oxford, Queries.dressShirt], bottom: [Queries.chino, Queries.trousers], shoes: [Queries.leather, Queries.sneakers], outer: [Queries.blazer], extra: [Queries.belt], dress: [Queries.dress])
+            Silhouette(top: [Queries.oxford, Queries.dressShirt, Queries.polo], bottom: [Queries.chino, Queries.trousers, Queries.jeans], shoes: [Queries.leather, Queries.sneakers], outer: [Queries.blazer, Queries.jacket], extra: [Queries.belt], dress: [Queries.dress])
         case .street:
-            Silhouette(top: [Queries.oversizedTee, Queries.tee], bottom: [Queries.wide, Queries.jeans], shoes: [Queries.sneakers], outer: [Queries.jacket], extra: [Queries.cap], dress: nil)
+            Silhouette(top: [Queries.oversizedTee, Queries.tee, Queries.polo], bottom: [Queries.wide, Queries.jeans, Queries.chino], shoes: [Queries.sneakers, Queries.boots], outer: [Queries.jacket, Queries.overshirt], extra: [Queries.cap], dress: nil)
         case .smart:
-            Silhouette(top: [Queries.dressShirt, Queries.oxford], bottom: [Queries.trousers, Queries.chino], shoes: [Queries.leather], outer: [Queries.blazer], extra: [Queries.belt], dress: [Queries.dress])
+            Silhouette(top: [Queries.dressShirt, Queries.oxford, Queries.polo], bottom: [Queries.trousers, Queries.chino, Queries.jeans], shoes: [Queries.leather, Queries.sneakers], outer: [Queries.blazer, Queries.jacket], extra: [Queries.belt], dress: [Queries.dress])
         case .coastal:
-            Silhouette(top: [Queries.linen, Queries.polo], bottom: [Queries.shorts, Queries.chino], shoes: [Queries.sandals, Queries.sneakers], outer: [Queries.overshirt], extra: [Queries.bag], dress: [Queries.dress])
+            Silhouette(top: [Queries.linen, Queries.polo, Queries.tee], bottom: [Queries.shorts, Queries.chino, Queries.trousers], shoes: [Queries.sandals, Queries.sneakers], outer: [Queries.overshirt, Queries.jacket], extra: [Queries.bag], dress: [Queries.dress])
         case .athletic:
-            Silhouette(top: [Queries.sportTee, Queries.tee], bottom: [Queries.jogger, Queries.shorts], shoes: [Queries.sneakers], outer: [Queries.windbreaker], extra: [Queries.socks], dress: nil)
+            Silhouette(top: [Queries.sportTee, Queries.tee, Queries.polo], bottom: [Queries.jogger, Queries.shorts, Queries.trousers], shoes: [Queries.sneakers, Queries.boots], outer: [Queries.windbreaker, Queries.jacket], extra: [Queries.socks], dress: nil)
         case .soft:
-            Silhouette(top: [Queries.knit, Queries.blouse], bottom: [Queries.trousers, Queries.skirt], shoes: [Queries.sandals, Queries.leather], outer: [Queries.cardigan], extra: [Queries.scarf], dress: [Queries.dress])
+            Silhouette(top: [Queries.knit, Queries.blouse, Queries.tee], bottom: [Queries.trousers, Queries.skirt, Queries.chino], shoes: [Queries.sandals, Queries.leather], outer: [Queries.cardigan, Queries.jacket], extra: [Queries.scarf], dress: [Queries.dress])
         case .workwear:
-            Silhouette(top: [Queries.tee, Queries.oxford], bottom: [Queries.jeans, Queries.chino], shoes: [Queries.boots, Queries.sneakers], outer: [Queries.jacket], extra: [Queries.belt], dress: nil)
+            Silhouette(top: [Queries.tee, Queries.oxford, Queries.overshirt], bottom: [Queries.jeans, Queries.chino, Queries.trousers], shoes: [Queries.boots, Queries.sneakers], outer: [Queries.jacket, Queries.overshirt], extra: [Queries.belt], dress: nil)
         }
     }
 
-    private static func spec(_ slot: GarmentSlot, _ queries: [String], required: Bool) -> SlotSpec {
-        SlotSpec(
+    private static func spec(_ slot: GarmentSlot, _ queries: [String], required: Bool, seed: Int) -> SlotSpec {
+        var seen = Set<String>()
+        let unique = queries.filter { seen.insert($0).inserted }
+        let shift = unique.isEmpty ? 0 : abs(seed) % unique.count
+        let rotated = unique.isEmpty ? unique : Array(unique[shift...] + unique[..<shift])
+        return SlotSpec(
             slot: slot,
             title: slot.title,
-            queries: Array(queries.prefix(2)),
+            queries: Array(rotated.prefix(2)),
             include: include(slot),
             exclude: excludes(for: slot),
             required: required

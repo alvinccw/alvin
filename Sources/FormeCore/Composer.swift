@@ -85,6 +85,12 @@ enum Ranker {
 }
 
 enum Composer {
+    /// One offer per product, in ranked order. A swap is another garment, not another color of the same one.
+    static func oneEach(_ ranked: [Offer]) -> [Offer] {
+        var seen = Set<String>()
+        return ranked.filter { seen.insert($0.productID).inserted }
+    }
+
     static func compose(
         slotOffers: [GarmentSlot: [Offer]],
         plan: LookPlan,
@@ -107,7 +113,7 @@ enum Composer {
                 seed: seed
             )
             let compatible = ranked.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
-            let list = compatible.isEmpty ? ranked : compatible
+            let list = oneEach(compatible.isEmpty ? ranked : compatible)
             guard let best = list.first else { continue }
             picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: Array(list.dropFirst().prefix(6))))
             if let family = best.colorFamily { chosenColors.append(family) }

@@ -649,6 +649,44 @@ final class FormeCoreTests: XCTestCase {
         )
         XCTAssertEqual(next.first?.first?.chosen.id, "cheap")
     }
+
+    func testAnotherSeedSearchesADifferentGarment() {
+        var profile = ShopperProfile.sample
+        profile.styles = [.classic]
+        profile.climate = .mild
+        let first = StyleEngine.plan(profile: profile, occasion: .everyday, seed: 0)
+        let next = StyleEngine.plan(profile: profile, occasion: .everyday, seed: 1)
+        XCTAssertEqual(first.slots.first { $0.slot == .top }?.queries.first, "oxford shirt")
+        XCTAssertEqual(next.slots.first { $0.slot == .top }?.queries.first, "dress shirt")
+        XCTAssertEqual(next.slots.first { $0.slot == .bottom }?.queries.first, "pleated pants")
+    }
+
+    func testSwapOffersADifferentProduct() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "a-navy", productID: "A", title: "Oxford shirt", color: .navy, price: 10),
+                    sampleOffer(id: "a-white", productID: "A", title: "Oxford shirt", color: .white, price: 12),
+                    sampleOffer(id: "b-black", productID: "B", title: "Linen shirt", color: .black, price: 20),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first?.chosen.productID, "A")
+        XCTAssertEqual(picks.first?.alternates.map(\.productID), ["B"])
+    }
+
+    func testCatalogWindowSkipsClothesAlreadyShown() {
+        let items = ["a", "b", "c", "d", "e", "f"]
+        XCTAssertEqual(CatalogWindow.select(items, seed: 0, count: 3), ["a", "b", "c"])
+        XCTAssertEqual(CatalogWindow.select(items, seed: 1, count: 3) { !["a", "b", "c"].contains($0) }, ["f", "d", "e"])
+        XCTAssertEqual(CatalogWindow.select(items, seed: 0, count: 3) { $0 == "f" }, ["f", "a", "b"])
+    }
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {

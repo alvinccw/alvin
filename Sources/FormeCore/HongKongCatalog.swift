@@ -16,7 +16,7 @@ struct HKProduct: Sendable {
 struct HongKongClient: Sendable {
     var http: HTTPClient
 
-    func listing(query: String, language: String) async -> (items: [HKProduct], reached: Bool) {
+    func listing(query: String, language: String, page: Int = 1) async -> (items: [HKProduct], reached: Bool) {
         guard let url = URL(string: "https://d.uniqlo.com.hk/h/search/products/by-description") else {
             return ([], false)
         }
@@ -29,7 +29,7 @@ struct HongKongClient: Sendable {
             "description": query,
             "rank": "overall",
             "belongTo": "h5",
-            "pageInfo": ["page": 1, "pageSize": 8],
+            "pageInfo": ["page": max(1, page), "pageSize": 12],
             "specialFlag": "Y",
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)

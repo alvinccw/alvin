@@ -15,14 +15,14 @@ struct ListedProduct {
 struct FastRetailingClient: Sendable {
     var http: HTTPClient
 
-    func listing(store: Storefront, query: String) async -> (items: [ListedProduct], reached: Bool) {
+    func listing(store: Storefront, query: String, offset: Int = 0) async -> (items: [ListedProduct], reached: Bool) {
         guard var components = URLComponents(string: store.searchURL?.absoluteString ?? "") else {
             return ([], false)
         }
         components.queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "limit", value: "24"),
-            URLQueryItem(name: "offset", value: "0"),
+            URLQueryItem(name: "offset", value: String(max(0, offset))),
             URLQueryItem(name: "httpFailure", value: "true"),
         ]
         guard let url = components.url else { return ([], false) }
