@@ -67,6 +67,9 @@ enum L10n {
         if code.hasPrefix("ja") {
             return Locale(identifier: "ja")
         }
+        if let region = Locale.current.region?.identifier, !region.isEmpty {
+            return Locale(identifier: "en_\(region)")
+        }
         return Locale(identifier: "en")
     }
 }
