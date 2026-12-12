@@ -36,7 +36,7 @@ struct SavedView: View {
                                         Text(bundle.summary)
                                             .font(FormeFont.display(22))
                                             .multilineTextAlignment(.leading)
-                                        Text("\(Format.money(bundle.total, bundle.currency)) · \(bundle.pieces.count) \(L10n.text("pieces", model.languageCode)) · \(bundle.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                                        Text("\(Format.money(bundle.total, bundle.currency)) · \(bundle.pieces.count) \(L10n.text("pieces", model.languageCode)) · \(L10n.shortDate(bundle.createdAt, model.languageCode))")
                                             .font(FormeFont.sans(14))
                                             .foregroundStyle(FormeColor.muted)
                                     }

@@ -30,6 +30,13 @@ struct OnboardingView: View {
     private let lastPage = 5
 
     var body: some View {
+        NavigationStack {
+            content
+                .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             progress
             if page > 0 {

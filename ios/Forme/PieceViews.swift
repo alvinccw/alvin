@@ -267,7 +267,7 @@ struct LookBody: View {
     }
 
     private var savedPriceLine: String {
-        let date = bundle.createdAt.formatted(date: .abbreviated, time: .omitted)
+        let date = L10n.shortDate(bundle.createdAt, language)
         if language.hasPrefix("zh-Hans") { return "价格取自 \(date)。" }
         if language.hasPrefix("zh") { return "價錢取自 \(date)。" }
         if language.hasPrefix("ja") { return "\(date) 時点の値段です。" }

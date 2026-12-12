@@ -40,6 +40,12 @@ enum FormeChrome {
         let normal = tab.stackedLayoutAppearance.normal
         normal.iconColor = FormeColor.uiMuted
         normal.titleTextAttributes = [.foregroundColor: FormeColor.uiMuted]
+        for layout in [tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            layout.selected.iconColor = FormeColor.uiInk
+            layout.selected.titleTextAttributes = [.foregroundColor: FormeColor.uiInk]
+            layout.normal.iconColor = FormeColor.uiMuted
+            layout.normal.titleTextAttributes = [.foregroundColor: FormeColor.uiMuted]
+        }
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
 
@@ -50,6 +56,31 @@ enum FormeChrome {
         bar.titleTextAttributes = [.foregroundColor: FormeColor.uiInk]
         UINavigationBar.appearance().standardAppearance = bar
         UINavigationBar.appearance().scrollEdgeAppearance = bar
+        restyleExistingBars(tab: tab, navigation: bar)
+    }
+
+    /// Appearance proxies only style bars created afterward. Bars already on screen need the objects assigned directly.
+    private static func restyleExistingBars(tab: UITabBarAppearance, navigation: UINavigationBarAppearance) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows {
+                restyle(window, tab: tab, navigation: navigation)
+            }
+        }
+    }
+
+    private static func restyle(_ view: UIView, tab: UITabBarAppearance, navigation: UINavigationBarAppearance) {
+        if let bar = view as? UITabBar {
+            bar.standardAppearance = tab
+            bar.scrollEdgeAppearance = tab
+        }
+        if let bar = view as? UINavigationBar {
+            bar.standardAppearance = navigation
+            bar.scrollEdgeAppearance = navigation
+        }
+        for child in view.subviews {
+            restyle(child, tab: tab, navigation: navigation)
+        }
     }
 }
 
