@@ -89,8 +89,9 @@ final class AppModel {
 
     func anotherLook() async {
         seed += 1
-        let excluding = Set(bundle?.pieces.map(\.chosen.productID) ?? [])
-        await dress(excluding: excluding)
+        let shown = sets.flatMap { $0.pieces.map(\.chosen.productID) }
+        let open = bundle?.pieces.map(\.chosen.productID) ?? []
+        await dress(excluding: Set(shown + open))
     }
 
     func dress(excluding: Set<String>) async {

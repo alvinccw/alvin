@@ -363,11 +363,28 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(Format.money(16, "USD"), "US$16")
     }
 
+    func testMissingLanguageFollowsThePhone() {
+        XCTAssertEqual(Speech.language(matching: "zh-HK"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "zh-Hant-HK"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "zh-Hans-CN"), "zh-Hans")
+        XCTAssertEqual(Speech.language(matching: "zh"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "ja-JP"), "ja")
+        XCTAssertEqual(Speech.language(matching: "en-US"), "en")
+        var profile = ShopperProfile.sample
+        profile.languageCode = nil
+        XCTAssertEqual(profile.appLanguage, Speech.phoneLanguage())
+        profile.languageCode = "zh-Hant"
+        XCTAssertEqual(profile.hongKongCatalogLanguage, "zh_HK")
+    }
+
     func testHongKongSearchWordsAreTraditionalChinese() {
         XCTAssertEqual(Queries.localized("oxford shirt", language: "zh-Hant"), "牛津襯衫")
         XCTAssertEqual(Queries.localized("jeans", language: "zh_HK"), "牛仔褲")
         XCTAssertEqual(ColorFamily.detect("09 黑色"), .black)
         XCTAssertEqual(ColorFamily.detect("60 淺藍色"), .blue)
+        XCTAssertEqual(ColorFamily.detect("粉紅色"), .pink)
+        XCTAssertEqual(ColorFamily.detect("粉红"), .pink)
+        XCTAssertEqual(ColorFamily.detect("紅色"), .red)
         XCTAssertEqual(Markets.displayName(Markets.market(id: "hk"), language: "zh-Hant"), "香港")
     }
 
@@ -390,6 +407,13 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(offers[0].currency, "HKD")
         XCTAssertEqual(offers[0].price, 149)
         XCTAssertEqual(offers[0].colorFamily, .black)
+        XCTAssertTrue(HongKongParser.accepts(sex: "男女裝", english: "UNISEX", department: .mens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "男女裝", english: "UNISEX", department: .womens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "UNISEX", english: "UNISEX", gender: "男裝 Men", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "UNISEX", english: "UNISEX", gender: "男裝 Men", department: .womens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "男裝", english: "MEN", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .mens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .womens))
         XCTAssertTrue(offers[0].productURL.absoluteString.contains("pid=u0000000055637"))
     }
 

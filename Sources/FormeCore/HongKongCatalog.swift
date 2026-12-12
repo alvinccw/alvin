@@ -161,16 +161,23 @@ enum HongKongParser {
             || sex.contains("童") || sex.contains("嬰") || sex.contains("婴") || gender.contains("童") {
             return false
         }
-        let women = blob.contains("WOMEN") || sex.contains("女") || gender.contains("女")
-        let men = (blob.contains("MEN") || sex.contains("男") || gender.contains("男")) && !women
-        let unisex = blob.contains("UNISEX") || sex.contains("通用") || sex.contains("中性")
+        let label = sex + gender
+        let chineseWomen = label.contains("女")
+        let chineseMen = label.contains("男")
+        let womenWord = blob.contains("WOMEN")
+        let menWord = blob.replacingOccurrences(of: "WOMEN", with: " ").contains("MEN")
+        let unisexWord = blob.contains("UNISEX") || sex.contains("通用") || sex.contains("中性")
+        let mentionsWomen = womenWord || chineseWomen
+        let mentionsMen = menWord || chineseMen
+        // 男女裝 names both departments. A bare UNISEX label does too. UNISEX plus 男裝 stays men's.
+        let shared = (chineseMen && chineseWomen) || (unisexWord && mentionsMen == mentionsWomen)
         switch department {
         case .all:
             return true
         case .mens:
-            return men || (unisex && !women)
+            return shared || (mentionsMen && !mentionsWomen)
         case .womens:
-            return women || (unisex && !men)
+            return shared || (mentionsWomen && !mentionsMen)
         }
     }
 

@@ -19,12 +19,7 @@ enum LanguageChoice: String, CaseIterable, Identifiable {
     }
 
     static func preferred() -> String {
-        let pref = Locale.preferredLanguages.first?.lowercased() ?? "en"
-        if pref.hasPrefix("zh-hant") || pref.hasPrefix("zh-hk") || pref.hasPrefix("zh-tw") { return traditional.rawValue }
-        if pref.hasPrefix("zh-hans") || pref.hasPrefix("zh-cn") { return simplified.rawValue }
-        if pref == "zh" || pref.hasPrefix("zh-") { return traditional.rawValue }
-        if pref.hasPrefix("ja") { return japanese.rawValue }
-        return english.rawValue
+        Speech.phoneLanguage()
     }
 
     static func suggestedMarket() -> String {

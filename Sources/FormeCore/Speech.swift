@@ -76,12 +76,26 @@ enum Speech {
         if japanese { return row.2 }
         return english
     }
+
+    /// Maps a phone language tag to one of the four app languages.
+    public static func language(matching preferred: String) -> String {
+        let pref = preferred.lowercased()
+        if pref.hasPrefix("zh-hant") || pref.hasPrefix("zh-hk") || pref.hasPrefix("zh-tw") { return "zh-Hant" }
+        if pref.hasPrefix("zh-hans") || pref.hasPrefix("zh-cn") { return "zh-Hans" }
+        if pref == "zh" || pref.hasPrefix("zh-") { return "zh-Hant" }
+        if pref.hasPrefix("ja") { return "ja" }
+        return "en"
+    }
+
+    public static func phoneLanguage() -> String {
+        language(matching: Locale.preferredLanguages.first ?? "en")
+    }
 }
 
 extension ShopperProfile {
     var appLanguage: String {
         let code = languageCode?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return code.isEmpty ? "en" : code
+        return code.isEmpty ? Speech.phoneLanguage() : code
     }
 
     /// Uniqlo Hong Kong publishes Traditional Chinese and English, not the global site's languages.
