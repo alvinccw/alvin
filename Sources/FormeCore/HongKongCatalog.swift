@@ -79,7 +79,7 @@ enum HongKongParser {
               let resp = (root["resp"] as? [[String: Any]])?.first,
               let list = resp["productList"] as? [[String: Any]] else { return [] }
         return list.compactMap { item in
-            guard let code = item["productCode"] as? String, !code.isEmpty else { return nil }
+            guard let code = string(item["productCode"]), !code.isEmpty else { return nil }
             let name = string(item["name"]) ?? string(item["productName"]) ?? ""
             guard !name.isEmpty else { return nil }
             let price = number(item["minPrice"]) ?? number(item["originPrice"]) ?? 0
@@ -117,9 +117,12 @@ enum HongKongParser {
         let rows = (item["spuInfo"] as? [String: Any])?["rows"] as? [[String: Any]] ?? []
         let stocks = ((item["stockInfo"] as? [String: Any])?["skuStocks"] as? [String: Any]) ?? [:]
         let pageLanguage = language == "en_GB" ? "en_GB" : "zh_HK"
-        guard let page = URL(string: "https://m.uniqlo.com.hk/\(pageLanguage)/product?pid=\(product.productCode)") else {
-            return []
-        }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "m.uniqlo.com.hk"
+        components.path = "/\(pageLanguage)/product"
+        components.queryItems = [URLQueryItem(name: "pid", value: product.productCode)]
+        guard let page = components.url.flatMap(WebLink.page) else { return [] }
         let image = imageURL(product.imagePath)
         var offers: [Offer] = []
         for row in rows {
@@ -157,11 +160,13 @@ enum HongKongParser {
 
     static func accepts(sex: String, english: String, gender: String = "", department: Department) -> Bool {
         let blob = (sex + " " + english + " " + gender).uppercased()
+        let label = sex + gender
         if blob.contains("KID") || blob.contains("BABY") || blob.contains("BOY") || blob.contains("GIRL")
-            || sex.contains("童") || sex.contains("嬰") || sex.contains("婴") || gender.contains("童") {
+            || blob.contains("INFANT") || blob.contains("TODDLER")
+            || label.contains("童") || label.contains("嬰") || label.contains("婴") || label.contains("幼")
+            || label.contains("男孩") || label.contains("女孩") || label.contains("孩") {
             return false
         }
-        let label = sex + gender
         let chineseWomen = label.contains("女")
         let chineseMen = label.contains("男")
         let womenWord = blob.contains("WOMEN")
@@ -183,9 +188,9 @@ enum HongKongParser {
 
     private static func imageURL(_ path: String?) -> URL? {
         guard let path, !path.isEmpty else { return nil }
-        if path.hasPrefix("http") { return URL(string: path) }
+        if path.hasPrefix("https://") || path.hasPrefix("//") { return WebLink.image(path) }
         let suffix = path.hasPrefix("/") ? path : "/" + path
-        return URL(string: "https://www.uniqlo.com.hk" + suffix)
+        return WebLink.image(suffix, domain: "www.uniqlo.com.hk")
     }
 
     private static func jsonObject(_ data: Data) -> [String: Any]? {

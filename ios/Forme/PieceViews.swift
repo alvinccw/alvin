@@ -125,7 +125,7 @@ enum FormeSwatch {
 
 @ViewBuilder
 func productPhoto(url: URL?, title: String) -> some View {
-    if let url {
+    if let url = url.flatMap(WebLink.page) {
         AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
@@ -150,10 +150,20 @@ struct LookBody: View {
 
     @Environment(\.openURL) private var openURL
 
+    private var shownPieces: [SlotPick] {
+        var seen = Set<GarmentSlot>()
+        return bundle.pieces.filter { seen.insert($0.slot).inserted }
+    }
+
+    private var shownLinks: [WebCompare] {
+        var seen = Set<String>()
+        return bundle.compareLinks.filter { seen.insert($0.id).inserted }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                LookBoard(pieces: bundle.pieces, language: language)
+                LookBoard(pieces: shownPieces, language: language)
                 Text(bundle.summary)
                     .font(FormeFont.sans(15))
                     .foregroundStyle(FormeColor.muted)
@@ -189,18 +199,18 @@ struct LookBody: View {
                     .formeCard()
             }
 
-            ForEach(bundle.pieces) { pick in
+            ForEach(shownPieces) { pick in
                 PieceCard(offer: pick.chosen, slotTitle: L10n.text(pick.slot.title, language), allowsSwap: allowsSwap && !pick.alternates.isEmpty, language: language) {
                     onSwap(pick.slot)
                 } buy: {
-                    openURL(pick.chosen.productURL)
+                    if let page = WebLink.page(pick.chosen.productURL) { openURL(page) }
                 }
             }
 
             if !bundle.fitNotes.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionLabel(text: L10n.text("Why this fit", language))
-                    ForEach(bundle.fitNotes, id: \.self) { note in
+                    ForEach(Array(bundle.fitNotes.enumerated()), id: \.offset) { _, note in
                         Text(note).font(FormeFont.sans(15))
                     }
                 }
@@ -215,9 +225,9 @@ struct LookBody: View {
                     Text(L10n.text("These open a search for the same kind of clothes. A price is counted above only when your size is in stock.", language))
                         .font(FormeFont.sans(14))
                         .foregroundStyle(FormeColor.muted)
-                    ForEach(bundle.compareLinks) { link in
+                    ForEach(shownLinks) { link in
                         Button {
-                            openURL(link.url)
+                            if let page = WebLink.page(link.url) { openURL(page) }
                         } label: {
                             HStack {
                                 Text(link.title).font(FormeFont.sans(16, weight: .semibold))
@@ -370,6 +380,11 @@ struct SwapSheet: View {
     var choose: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var choices: [Offer] {
+        var seen = Set<String>()
+        return pick.alternates.filter { seen.insert($0.id).inserted }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -377,7 +392,7 @@ struct SwapSheet: View {
                     Text(L10n.text("Other pieces in your size.", language))
                         .font(FormeFont.sans(15))
                         .foregroundStyle(FormeColor.muted)
-                    ForEach(pick.alternates) { offer in
+                    ForEach(choices) { offer in
                         Button {
                             choose(offer.id)
                             dismiss()
@@ -419,7 +434,9 @@ func shareText(for bundle: OutfitBundle) -> String {
     for piece in bundle.pieces {
         let offer = piece.chosen
         lines.append("\(piece.slot.title): \(offer.title), \(offer.sizeLabel), \(Format.money(offer.price, offer.currency))")
-        lines.append(offer.productURL.absoluteString)
+        if let page = WebLink.page(offer.productURL) {
+            lines.append(page.absoluteString)
+        }
     }
     return lines.joined(separator: "\n")
 }

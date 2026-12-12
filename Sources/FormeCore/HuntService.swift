@@ -200,6 +200,10 @@ public actor HuntService {
                 }
             }
             for await (slot, offers, ok) in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
                 grouped[slot, default: []].append(contentsOf: offers)
                 if ok { reached = true }
             }

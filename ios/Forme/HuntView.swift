@@ -69,7 +69,7 @@ struct HuntView: View {
                     }
                     ForEach(results) { offer in
                         PieceCard(offer: offer, slotTitle: L10n.text(offer.slot.title, model.languageCode), allowsSwap: false, language: model.languageCode, swap: {}, buy: {
-                            openURL(offer.productURL)
+                            if let page = WebLink.page(offer.productURL) { openURL(page) }
                         })
                     }
                 }
@@ -83,7 +83,8 @@ struct HuntView: View {
 
     private func search() async {
         guard let found = await model.hunt(query: query, slot: slot) else { return }
-        results = found.offers
+        var seen = Set<String>()
+        results = found.offers.filter { seen.insert($0.id).inserted }
         notice = found.notice
         didSearch = true
     }

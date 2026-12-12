@@ -70,7 +70,7 @@ struct TodayView: View {
             }
             .background(FormeColor.paper)
             .sensoryFeedback(.selection, trigger: model.setIndex)
-            .refreshable { model.refresh() }
+            .refreshable { await model.anotherLook() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let bundle = model.bundle {

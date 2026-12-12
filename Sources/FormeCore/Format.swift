@@ -2,6 +2,7 @@ import Foundation
 
 public enum Format {
     public static func money(_ amount: Double, _ currency: String) -> String {
+        guard amount.isFinite else { return symbol(for: currency) + "—" }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.locale = Locale(identifier: "en_US")
@@ -32,10 +33,29 @@ public enum Format {
     }
 
     public static func sizeNumber(_ value: Double) -> String {
-        if abs(value - value.rounded()) < 0.01 {
-            return String(Int(value.rounded()))
+        guard value.isFinite else { return "—" }
+        let rounded = value.rounded()
+        if abs(value - rounded) < 0.01 {
+            guard rounded >= Double(Int.min), rounded <= Double(Int.max) else { return String(format: "%g", value) }
+            return String(Int(rounded))
         }
         return String(format: "%g", value)
+    }
+}
+
+public enum WebLink {
+    /// Store pages are opened in the browser. Only https links with a host are allowed through.
+    public static func page(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    public static func image(_ raw: String?, domain: String? = nil) -> URL? {
+        guard let raw, !raw.isEmpty else { return nil }
+        if raw.hasPrefix("https://"), let url = URL(string: raw) { return page(url) }
+        if raw.hasPrefix("//"), let url = URL(string: "https:" + raw) { return page(url) }
+        if let domain, raw.hasPrefix("/"), let url = URL(string: "https://\(domain)\(raw)") { return page(url) }
+        return nil
     }
 }
 

@@ -19,6 +19,8 @@ final class AppModel {
     private var seed = 0
     private var dressGeneration = 0
     private var huntGeneration = 0
+    private var dressTask: Task<Void, Never>?
+    private var huntTask: Task<HuntResult, Never>?
     private let service = HuntService()
 
     init(previewProfile: ShopperProfile? = nil) {
@@ -40,10 +42,14 @@ final class AppModel {
         isWorking = false
         isHunting = false
         statusLine = ""
+        if previewProfile == nil, profile != nil {
+            isWorking = true
+            Task { await self.dress(excluding: []) }
+        }
     }
 
     func finishOnboarding(_ profile: ShopperProfile) {
-        var profile = profile
+        var profile = profile.sanitized()
         if profile.languageCode == nil { profile.languageCode = languageCode }
         languageCode = profile.languageCode ?? languageCode
         self.profile = profile
@@ -54,11 +60,14 @@ final class AppModel {
     }
 
     func setLanguage(_ code: String) {
+        let changed = code != languageCode
         languageCode = code
         guard var profile else { return }
         profile.languageCode = code
-        self.profile = profile
-        FormeStore.save(profile: profile)
+        let clean = profile.sanitized()
+        self.profile = clean
+        FormeStore.save(profile: clean)
+        guard changed else { return }
         Task { await dress(excluding: []) }
     }
 
@@ -69,8 +78,9 @@ final class AppModel {
     }
 
     func updateProfile(_ profile: ShopperProfile) {
-        self.profile = profile
-        FormeStore.save(profile: profile)
+        let clean = profile.sanitized()
+        self.profile = clean
+        FormeStore.save(profile: clean)
     }
 
     func select(occasion: Occasion) {
@@ -98,7 +108,21 @@ final class AppModel {
     }
 
     func dress(excluding: Set<String>, avoiding: [Set<String>] = [], openSet: Set<String>? = nil) async {
-        guard let profile else { return }
+        dressTask?.cancel()
+        let task = Task { @MainActor in
+            await self.performDress(excluding: excluding, avoiding: avoiding, openSet: openSet)
+        }
+        dressTask = task
+        await task.value
+    }
+
+    private func performDress(excluding: Set<String>, avoiding: [Set<String>], openSet: Set<String>?) async {
+        guard let profile else {
+            isWorking = false
+            statusLine = ""
+            return
+        }
+        if Task.isCancelled { return }
         dressGeneration += 1
         let token = dressGeneration
         isWorking = true
@@ -116,8 +140,7 @@ final class AppModel {
             openSet: openSet
         )
         guard token == dressGeneration else { return }
-        // A cancelled search must not replace the outfit with an empty result.
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, self.profile != nil else {
             isWorking = false
             statusLine = ""
             return
@@ -130,7 +153,7 @@ final class AppModel {
     }
 
     func swap(slot: GarmentSlot, offerID: String) {
-        bundle = bundle?.replacing(offerID: offerID, in: slot)
+        bundle = bundle?.replacing(offerID: offerID, in: slot, language: languageCode)
         if sets.indices.contains(setIndex), let bundle {
             sets[setIndex] = bundle
         }
@@ -155,21 +178,42 @@ final class AppModel {
     func hunt(query: String, slot: GarmentSlot) async -> HuntResult? {
         guard let profile else { return HuntResult(offers: [], notice: nil) }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return HuntResult(offers: [], notice: nil) }
+        guard !trimmed.isEmpty else {
+            huntTask?.cancel()
+            huntGeneration += 1
+            isHunting = false
+            return HuntResult(offers: [], notice: nil)
+        }
+        huntTask?.cancel()
         huntGeneration += 1
         let token = huntGeneration
         isHunting = true
         let objective = self.objective
-        let result = await service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        let task = Task {
+            await self.service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        }
+        huntTask = task
+        let result = await task.value
         guard token == huntGeneration else { return nil }
         isHunting = false
+        guard !Task.isCancelled else { return nil }
         return result
     }
 
     func reset() {
+        dressTask?.cancel()
+        huntTask?.cancel()
+        dressGeneration += 1
+        huntGeneration += 1
         profile = nil
         bundle = nil
+        sets = []
+        setIndex = 0
         saved = []
+        isWorking = false
+        isHunting = false
+        statusLine = ""
+        seed = 0
         FormeStore.clear()
     }
 

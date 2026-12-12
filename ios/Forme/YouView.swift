@@ -35,7 +35,7 @@ struct YouView: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .formeCard()
-                    ForEach(FitEngine.make(current).notes, id: \.self) { note in
+                    ForEach(Array(FitEngine.make(current).notes.enumerated()), id: \.offset) { _, note in
                         Text(note).font(FormeFont.sans(14)).foregroundStyle(FormeColor.muted)
                     }
 

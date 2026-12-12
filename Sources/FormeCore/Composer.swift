@@ -11,7 +11,7 @@ enum Ranker {
         seed: Int = 0
     ) -> [Offer] {
         var pool = offers.filter { offer in
-            offer.currency == currency && offer.price > 0 && TitleGate.allows(offer.title, spec: spec)
+            offer.currency == currency && offer.price.isFinite && offer.price > 0 && TitleGate.allows(offer.title, spec: spec)
         }
         pool = pool.filter { offer in
             guard let family = offer.colorFamily else { return true }

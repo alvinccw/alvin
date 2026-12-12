@@ -354,6 +354,19 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(swapped.total, 25)
         XCTAssertEqual(swapped.pieces[0].chosen.id, "b")
         XCTAssertEqual(swapped.pieces[0].alternates.first?.id, "a")
+        XCTAssertEqual(swapped.sourceLine, "In stock at Uniqlo.")
+        var broken = ShopperProfile.sample
+        broken.heightCM = 300
+        broken.weightKG = .nan
+        broken.budget = .nan
+        broken.shoeSize = 10_000
+        broken.marketID = "nope"
+        let clean = broken.sanitized()
+        XCTAssertEqual(clean.heightCM, 210)
+        XCTAssertEqual(clean.weightKG, 65)
+        XCTAssertEqual(clean.marketID, "sg")
+        XCTAssertEqual(clean.budget, Markets.market(id: "sg").defaultBudget)
+        XCTAssertLessThanOrEqual(clean.shoeSize, clean.shoeSystem.range.upperBound)
     }
 
     func testMoneyUsesTheCountrySymbol() {
@@ -361,6 +374,18 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(Format.money(180, "SGD"), "S$180")
         XCTAssertEqual(Format.money(15000, "JPY"), "¥15,000")
         XCTAssertEqual(Format.money(16, "USD"), "US$16")
+        XCTAssertEqual(Format.money(.nan, "HKD"), "HK$—")
+        XCTAssertEqual(Format.sizeNumber(9), "9")
+        XCTAssertEqual(Format.sizeNumber(9.5), "9.5")
+        XCTAssertEqual(Format.sizeNumber(.nan), "—")
+        XCTAssertFalse(Format.sizeNumber(1e20).isEmpty)
+        XCTAssertNil(WebLink.page(URL(string: "http://www.uniqlo.com/us")!))
+        if let script = URL(string: "javascript:alert(1)") {
+            XCTAssertNil(WebLink.page(script))
+        }
+        XCTAssertEqual(WebLink.page(URL(string: "https://www.uniqlo.com/us")!)?.host, "www.uniqlo.com")
+        XCTAssertNil(WebLink.image("http://cdn.example/a.jpg"))
+        XCTAssertEqual(WebLink.image("https://cdn.example/a.jpg")?.scheme, "https")
     }
 
     func testMissingLanguageFollowsThePhone() {
@@ -415,6 +440,12 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .mens))
         XCTAssertTrue(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .womens))
         XCTAssertTrue(offers[0].productURL.absoluteString.contains("pid=u0000000055637"))
+        XCTAssertTrue(offers[0].productURL.scheme == "https")
+        XCTAssertFalse(HongKongParser.accepts(sex: "男孩", english: "BOY", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "男孩", english: "", department: .all))
+        XCTAssertFalse(TitleGate.allows("男孩 T恤", spec: spec(.top)))
+        let numbered = HongKongParser.listings(from: Data(#"{"success":true,"resp":[{"productList":[{"productCode":55637,"name":"牛津襯衫","minPrice":149,"stock":"Y"}]}]}"#.utf8))
+        XCTAssertEqual(numbered.first?.productCode, "55637")
     }
 
     func testSeveralSetsUseDifferentProducts() {

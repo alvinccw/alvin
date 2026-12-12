@@ -275,6 +275,31 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         self.languageCode = languageCode
     }
 
+    /// Drops NaN and values outside the ranges the steppers use, so a damaged save cannot crash formatting.
+    public func sanitized() -> ShopperProfile {
+        var copy = self
+        copy.name = String(copy.name.prefix(40))
+        copy.heightCM = Self.finite(copy.heightCM, fallback: 170, range: 140...210)
+        copy.weightKG = Self.finite(copy.weightKG, fallback: 65, range: 40...180)
+        copy.shoeSize = Self.finite(copy.shoeSize, fallback: copy.shoeSystem.range.lowerBound, range: copy.shoeSystem.range)
+        let market = Markets.market(id: copy.marketID)
+        copy.marketID = market.id
+        copy.budget = Self.finite(copy.budget, fallback: market.defaultBudget, range: market.budgetRange)
+        if copy.styles.isEmpty { copy.styles = [.classic] }
+        if copy.occasions.isEmpty { copy.occasions = [.everyday] }
+        if let waist = copy.knownWaistInch {
+            copy.knownWaistInch = min(max(waist, 22), 48)
+        }
+        let top = copy.knownTopSize?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        copy.knownTopSize = top.isEmpty ? nil : String(top.prefix(16))
+        return copy
+    }
+
+    private static func finite(_ value: Double, fallback: Double, range: ClosedRange<Double>) -> Double {
+        let base = value.isFinite ? value : fallback
+        return min(max(base, range.lowerBound), range.upperBound)
+    }
+
     public static let sample = ShopperProfile(
         name: "Alex",
         department: .mens,
@@ -377,7 +402,7 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
     public var shoppedMarketID: String
     public var createdAt: Date
 
-    public func replacing(offerID: String, in slot: GarmentSlot) -> OutfitBundle {
+    public func replacing(offerID: String, in slot: GarmentSlot, language: String = "en") -> OutfitBundle {
         guard let index = pieces.firstIndex(where: { $0.slot == slot }) else { return self }
         var pick = pieces[index]
         let pool = [pick.chosen] + pick.alternates
@@ -387,6 +412,10 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
         var copy = self
         copy.pieces[index] = pick
         copy.recomputeTotals()
+        let brands = Array(Set(copy.pieces.map(\.chosen.brand))).sorted()
+        copy.sourceLine = brands.isEmpty
+            ? Speech.line(.noStore, language: language)
+            : Speech.stocked(at: brands, language: language)
         return copy
     }
 
