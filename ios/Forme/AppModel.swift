@@ -30,11 +30,14 @@ final class AppModel {
             occasion = previewProfile.occasions.first ?? .everyday
             languageCode = previewProfile.languageCode ?? LanguageChoice.preferred()
         } else {
-            let stored = FormeStore.loadProfile()
+            let stored = FormeStore.loadProfile().map(Self.opened)
             profile = stored
             saved = FormeStore.loadLooks()
-            occasion = stored?.occasions.first ?? .everyday
+            let kept: [Occasion] = [.everyday, .work, .weekend, .date]
+            let first = stored?.occasions.first ?? .everyday
+            occasion = kept.contains(first) ? first : .everyday
             languageCode = stored?.languageCode ?? LanguageChoice.preferred()
+            if let stored { FormeStore.save(profile: stored) }
         }
         sets = []
         setIndex = 0
@@ -49,7 +52,7 @@ final class AppModel {
     }
 
     func finishOnboarding(_ profile: ShopperProfile) {
-        var profile = profile.sanitized()
+        var profile = Self.opened(profile)
         if profile.languageCode == nil { profile.languageCode = languageCode }
         languageCode = profile.languageCode ?? languageCode
         self.profile = profile
@@ -78,7 +81,7 @@ final class AppModel {
     }
 
     func updateProfile(_ profile: ShopperProfile) {
-        let clean = profile.sanitized()
+        let clean = Self.opened(profile)
         self.profile = clean
         FormeStore.save(profile: clean)
     }
@@ -215,6 +218,14 @@ final class AppModel {
         statusLine = ""
         seed = 0
         FormeStore.clear()
+    }
+
+    private static func opened(_ profile: ShopperProfile) -> ShopperProfile {
+        var copy = profile.sanitized()
+        copy.styles = [copy.styles.first ?? .classic]
+        copy.lovedColors = []
+        copy.avoidedColors = []
+        return copy
     }
 
     var sizeLine: String {

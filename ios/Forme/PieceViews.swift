@@ -26,7 +26,6 @@ struct LookBoard: View {
                 .padding(.vertical, 10)
                 .padding(.horizontal, 2)
             }
-            PaletteStrip(pieces: worn, language: language)
         }
         .padding(16)
         .formeCard()
@@ -155,18 +154,10 @@ struct LookBody: View {
         return bundle.pieces.filter { seen.insert($0.slot).inserted }
     }
 
-    private var shownLinks: [WebCompare] {
-        var seen = Set<String>()
-        return bundle.compareLinks.filter { seen.insert($0.id).inserted }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 LookBoard(pieces: shownPieces, language: language)
-                Text(bundle.summary)
-                    .font(FormeFont.sans(15))
-                    .foregroundStyle(FormeColor.muted)
                 Text(Format.money(bundle.total, bundle.currency))
                     .font(FormeFont.display(42))
                     .minimumScaleFactor(0.6)
@@ -207,42 +198,6 @@ struct LookBody: View {
                 }
             }
 
-            if !bundle.fitNotes.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: L10n.text("Why this fit", language))
-                    ForEach(Array(bundle.fitNotes.enumerated()), id: \.offset) { _, note in
-                        Text(note).font(FormeFont.sans(15))
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .formeCard()
-            }
-
-            if !bundle.compareLinks.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(text: L10n.text("Cheaper somewhere else?", language))
-                    Text(L10n.text("These open a search for the same kind of clothes. A price is counted above only when your size is in stock.", language))
-                        .font(FormeFont.sans(14))
-                        .foregroundStyle(FormeColor.muted)
-                    ForEach(shownLinks) { link in
-                        Button {
-                            if let page = WebLink.page(link.url) { openURL(page) }
-                        } label: {
-                            HStack {
-                                Text(link.title).font(FormeFont.sans(16, weight: .semibold))
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                            }
-                            .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .formeCard()
-            }
         }
     }
 

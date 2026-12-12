@@ -3,7 +3,7 @@ import Foundation
 public enum Markets {
     public static let all: [Market] = [
         make("sg", "Singapore", "SGD", 180, 10, 40...800, "sg", "en", .us, nil, false, "English catalog, and the closest live one to Hong Kong."),
-        make("hk", "Hong Kong", "HKD", 900, 50, 200...4000, "hk", "zh_HK", .cm, "sg", false, "Uniqlo Hong Kong, priced in Hong Kong dollars. Zalora, H&M, and Zara stay one tap away."),
+        make("hk", "Hong Kong", "HKD", 900, 50, 200...4000, "hk", "zh_HK", .cm, "sg", false, "Uniqlo Hong Kong, priced in Hong Kong dollars."),
         make("my", "Malaysia", "MYR", 450, 20, 80...2000, "my", "en", .us, nil, false, "Uniqlo Malaysia, in ringgit."),
         make("jp", "Japan", "JPY", 15000, 1000, 3000...80000, "jp", "ja", .cm, nil, false, "Uniqlo and GU, tax included."),
         make("kr", "South Korea", "KRW", 160000, 5000, 20000...800000, "kr", "ko", .cm, nil, false, "Uniqlo Korea."),

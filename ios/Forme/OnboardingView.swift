@@ -7,27 +7,18 @@ struct OnboardingView: View {
     @State private var page = 0
     @State private var name = ""
     @State private var department: Department?
-    @State private var shoeFit: ShoeFit = .mens
-    @State private var shoeFitTouched = false
     @State private var metric = true
     @State private var heightCM = 170.0
     @State private var weightKG = 65.0
     @State private var shoeSize = 9.0
     @State private var shoeSystem: ShoeSystem = .us
     @State private var fit: FitPreference = .regular
-    @State private var styles: [StyleID] = [.classic]
-    @State private var loved: [ColorFamily] = []
-    @State private var avoided: [ColorFamily] = []
-    @State private var occasions: [Occasion] = [.everyday]
-    @State private var climate: Climate = .mild
+    @State private var style: StyleID = .classic
     @State private var language = LanguageChoice.preferred()
     @State private var marketID = LanguageChoice.suggestedMarket()
     @State private var budget = Markets.market(id: LanguageChoice.suggestedMarket()).defaultBudget
-    @State private var knownTop = ""
-    @State private var knowsWaist = false
-    @State private var waist = 32
 
-    private let lastPage = 5
+    private let lastPage = 2
 
     var body: some View {
         NavigationStack {
@@ -99,14 +90,8 @@ struct OnboardingView: View {
             welcome
         case 1:
             who
-        case 2:
-            measurements
-        case 3:
-            taste
-        case 4:
-            colors
         default:
-            life
+            shop
         }
     }
 
@@ -117,7 +102,7 @@ struct OnboardingView: View {
                 .padding(.top, 48)
             Text(t("A stylist for people who don't want to shop."))
                 .font(FormeFont.display(28))
-            Text(t("Tell it your size and what you actually wear. It brings back a full outfit that is in stock, in that size, at the lowest price it can verify."))
+            Text(t("One outfit. Your size. In stock."))
                 .font(FormeFont.sans(17))
                 .foregroundStyle(FormeColor.muted)
             SectionLabel(text: t("Language"))
@@ -133,29 +118,8 @@ struct OnboardingView: View {
                 .font(FormeFont.display(34))
             FieldBlock(title: t("Name, if you want"), text: $name, prompt: t("Optional"))
             SectionLabel(text: t("Clothes"))
-            ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
-                department = item
-                if !shoeFitTouched {
-                    shoeFit = item == .womens ? .womens : .mens
-                }
-            }
-            SectionLabel(text: t("The shoe size you type is"))
-            ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { item in
-                shoeFit = item
-                shoeFitTouched = true
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private var measurements: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(t("How you're built"))
-                .font(FormeFont.display(34))
-            Text(t("Used the way a shop size chart is. You can replace the estimate with a size you already know."))
-                .font(FormeFont.sans(15))
-                .foregroundStyle(FormeColor.muted)
-            Picker("Units", selection: $metric) {
+            ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { department = $0 }
+            Picker(t("Units"), selection: $metric) {
                 Text("cm, kg").tag(true)
                 Text("ft, lb").tag(false)
             }
@@ -167,70 +131,20 @@ struct OnboardingView: View {
                 shoeSystem = item
                 shoeSize = min(max(shoeSize, item.range.lowerBound), item.range.upperBound)
             }
-            FieldBlock(title: t("Top size you already wear"), text: $knownTop, prompt: t("Leave blank to estimate"))
-            Toggle(isOn: $knowsWaist) {
-                Text(t("I know my waist")).font(FormeFont.sans(16))
-            }
-            .tint(FormeColor.accent)
-            if knowsWaist {
-                StepperRow(title: t("Waist"), value: "\(waist) in", minus: { waist = max(22, waist - 1) }, plus: { waist = min(48, waist + 1) })
-            }
         }
         .padding(.top, 8)
     }
 
-    private var taste: some View {
+    private var shop: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(t("Fit and style"))
+            Text(t("Style and budget"))
                 .font(FormeFont.display(34))
-            Text(t("The first style you pick leads. Pick up to three."))
-                .font(FormeFont.sans(15))
-                .foregroundStyle(FormeColor.muted)
             SectionLabel(text: t("Fit"))
-            ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { t($0.detail) }, isSelected: { $0 == fit }) { fit = $0 }
+            ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == fit }) { fit = $0 }
             SectionLabel(text: t("Style"))
-            ChoiceGrid(items: Array(StyleID.allCases), title: { t($0.title) }, detail: { t($0.detail) }, isSelected: { styles.contains($0) }) { item in
-                if let index = styles.firstIndex(of: item) {
-                    if styles.count > 1 { styles.remove(at: index) }
-                } else if styles.count < 3 {
-                    styles.append(item)
-                }
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private var colors: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(t("Color"))
-                .font(FormeFont.display(34))
-            Text(t("Love is optional. Avoid is honored, except we always keep a neutral so an outfit can still exist."))
-                .font(FormeFont.sans(15))
-                .foregroundStyle(FormeColor.muted)
-            SectionLabel(text: t("Colors you like"))
-            ChoiceGrid(items: Array(ColorFamily.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { loved.contains($0) }) { toggle(&loved, $0, &avoided) }
-            SectionLabel(text: t("Colors you won't wear"))
-            ChoiceGrid(items: Array(ColorFamily.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { avoided.contains($0) }) { toggle(&avoided, $0, &loved) }
-        }
-        .padding(.top, 8)
-    }
-
-    private var life: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(t("Where and what for"))
-                .font(FormeFont.display(34))
-            SectionLabel(text: t("You get dressed for"))
-            ChoiceGrid(items: Array(Occasion.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { occasions.contains($0) }) { item in
-                if let index = occasions.firstIndex(of: item) {
-                    if occasions.count > 1 { occasions.remove(at: index) }
-                } else {
-                    occasions.append(item)
-                }
-            }
-            SectionLabel(text: t("Weather"))
-            ChoiceGrid(items: Array(Climate.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == climate }) { climate = $0 }
+            ChoiceGrid(items: Array(StyleID.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == style }) { style = $0 }
             SectionLabel(text: t("Shop in"))
-            ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: language)) · \(Format.symbol(for: $0.currency))" }, detail: { $0.id == marketID ? t($0.detail) : nil }, isSelected: { $0.id == marketID }) { item in
+            ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: language)) · \(Format.symbol(for: $0.currency))" }, detail: { _ in nil }, isSelected: { $0.id == marketID }) { item in
                 budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
             }
@@ -250,8 +164,7 @@ struct OnboardingView: View {
     }
 
     private var canContinue: Bool {
-        if page == 1 { return department != nil }
-        if page == 2 { return shoeSystem.range.contains(shoeSize) }
+        if page == 1 { return department != nil && shoeSystem.range.contains(shoeSize) }
         return true
     }
 
@@ -265,7 +178,6 @@ struct OnboardingView: View {
 
     private func makeProfile() -> ShopperProfile? {
         guard let department else { return nil }
-        let top = knownTop.trimmingCharacters(in: .whitespacesAndNewlines)
         return ShopperProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             department: department,
@@ -273,17 +185,15 @@ struct OnboardingView: View {
             weightKG: weightKG,
             shoeSize: shoeSize,
             shoeSystem: shoeSystem,
-            shoeFit: shoeFit,
+            shoeFit: department == .womens ? .womens : .mens,
             fit: fit,
-            styles: styles,
-            lovedColors: loved,
-            avoidedColors: avoided,
-            occasions: occasions,
+            styles: [style],
+            lovedColors: [],
+            avoidedColors: [],
+            occasions: [.everyday, .work, .weekend, .date],
             budget: budget,
-            climate: climate,
+            climate: ["hk", "sg", "my", "au"].contains(marketID) ? .hot : .mild,
             marketID: marketID,
-            knownTopSize: top.isEmpty ? nil : top,
-            knownWaistInch: knowsWaist ? waist : nil,
             languageCode: language
         )
     }
@@ -335,14 +245,5 @@ struct OnboardingView: View {
     private func nudgeBudget(_ direction: Double) {
         let market = Markets.market(id: marketID)
         budget = clampStep(budget, range: market.budgetRange, delta: direction * market.budgetStep)
-    }
-
-    private func toggle(_ list: inout [ColorFamily], _ item: ColorFamily, _ other: inout [ColorFamily]) {
-        if let index = list.firstIndex(of: item) {
-            list.remove(at: index)
-        } else {
-            list.append(item)
-            other.removeAll { $0 == item }
-        }
     }
 }

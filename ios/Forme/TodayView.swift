@@ -11,10 +11,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    if let profile = model.profile {
-                        occasionRow(profile)
-                    }
-                    objectiveRow
+                    occasionRow
                     if model.isWorking, model.bundle == nil {
                         searching
                     } else if model.isWorking {
@@ -57,7 +54,7 @@ struct TodayView: View {
                             .sensoryFeedback(.success, trigger: savePulse)
                         }
                     } else if !model.isWorking {
-                        Text(L10n.text("Pick what today is for. Forme will find a full outfit in your size, in stock, at the best price it can check.", model.languageCode))
+                        Text(L10n.text("One outfit. Your size. In stock.", model.languageCode))
                             .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
                         PrimaryButton(title: L10n.text("Find my outfit", model.languageCode)) {
@@ -72,15 +69,6 @@ struct TodayView: View {
             .sensoryFeedback(.selection, trigger: model.setIndex)
             .refreshable { await model.anotherLook() }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let bundle = model.bundle {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: shareText(for: bundle)) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                    }
-                }
-            }
             .sheet(item: $swapping) { slot in
                 if let pick = model.bundle?.pieces.first(where: { $0.slot == slot }) {
                     SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD", language: model.languageCode) { id in
@@ -118,13 +106,10 @@ struct TodayView: View {
         return name.isEmpty ? hello : "\(hello), \(name)"
     }
 
-    private func occasionRow(_ profile: ShopperProfile) -> some View {
-        let preferred = profile.occasions
-        let rest = Occasion.allCases.filter { !preferred.contains($0) }
-        let ordered = preferred + rest
-        return ScrollView(.horizontal, showsIndicators: false) {
+    private var occasionRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(ordered) { item in
+                ForEach([Occasion.everyday, .work, .weekend, .date]) { item in
                     FormeChip(title: L10n.text(item.title, model.languageCode), selected: item == model.occasion) {
                         model.select(occasion: item)
                     }
@@ -134,27 +119,13 @@ struct TodayView: View {
         }
     }
 
-    private var objectiveRow: some View {
-        HStack(spacing: 8) {
-            ForEach(HuntObjective.allCases) { item in
-                FormeChip(title: L10n.text(item.title, model.languageCode), selected: item == model.objective) {
-                    model.select(objective: item)
-                }
-                .disabled(model.isWorking)
-            }
-        }
-    }
-
     private var setRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(model.sets.indices, id: \.self) { index in
-                    let money = Format.money(model.sets[index].total, model.sets[index].currency)
-                    let low = model.sets.map(\.total).min()
-                    let pricedApart = model.sets.contains { $0.total > (low ?? 0) + 0.5 }
                     FormeChip(
-                        title: "\(L10n.text("Set", model.languageCode)) \(index + 1) · \(money)",
-                        detail: pricedApart && model.sets[index].total == low ? L10n.text("Lowest", model.languageCode) : nil,
+                        title: "\(L10n.text("Set", model.languageCode)) \(index + 1)",
+                        detail: Format.money(model.sets[index].total, model.sets[index].currency),
                         selected: index == model.setIndex
                     ) {
                         model.selectSet(index)
