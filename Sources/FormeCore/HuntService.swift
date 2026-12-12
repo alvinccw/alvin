@@ -19,7 +19,8 @@ public actor HuntService {
         occasion: Occasion,
         objective: HuntObjective,
         seed: Int = 0,
-        excluding: Set<String> = []
+        excluding: Set<String> = [],
+        avoiding: [Set<String>] = []
     ) async -> [OutfitBundle] {
         let asked = Markets.market(id: profile.marketID)
         let size = FitEngine.make(profile)
@@ -64,7 +65,8 @@ public actor HuntService {
             currency: shopped.currency,
             budget: budget,
             excluding: excluding,
-            seed: seed
+            seed: seed,
+            avoiding: avoiding
         )
         let groups = sets.isEmpty ? [[SlotPick]()] : sets
         return groups.map { picks in

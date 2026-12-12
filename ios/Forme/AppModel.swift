@@ -89,12 +89,13 @@ final class AppModel {
 
     func anotherLook() async {
         seed += 1
-        let shown = sets.flatMap { $0.pieces.map(\.chosen.productID) }
-        let open = bundle?.pieces.map(\.chosen.productID) ?? []
-        await dress(excluding: Set(shown + open))
+        let shown = sets.isEmpty ? (bundle.map { [$0] } ?? []) : sets
+        let excluding = Set(shown.flatMap { $0.pieces.map(\.chosen.productID) })
+        let avoiding = shown.map { Set($0.pieces.map(\.chosen.productID)) }
+        await dress(excluding: excluding, avoiding: avoiding)
     }
 
-    func dress(excluding: Set<String>) async {
+    func dress(excluding: Set<String>, avoiding: [Set<String>] = []) async {
         guard let profile else { return }
         dressGeneration += 1
         let token = dressGeneration
@@ -108,7 +109,8 @@ final class AppModel {
             occasion: occasion,
             objective: objective,
             seed: seed,
-            excluding: excluding
+            excluding: excluding,
+            avoiding: avoiding
         )
         guard token == dressGeneration else { return }
         // A cancelled search must not replace the outfit with an empty result.

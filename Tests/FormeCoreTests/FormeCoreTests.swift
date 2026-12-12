@@ -489,6 +489,109 @@ final class FormeCoreTests: XCTestCase {
         )
         XCTAssertEqual(leftover.map { $0.map(\.chosen.productID).sorted() }, [["c", "s3"]])
     }
+
+    func testTwoChoicesStillChangeTheOutfit() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.shoes)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let offers: [GarmentSlot: [Offer]] = [
+            .top: [
+                sampleOffer(id: "cheap", title: "Oxford shirt", color: .navy, price: 10),
+                sampleOffer(id: "other", title: "Oxford shirt", color: .black, price: 20),
+            ],
+            .shoes: [
+                sampleOffer(id: "shoe", title: "Leather shoe", slot: .shoes, color: .black, price: 40),
+            ],
+        ]
+        let first = Composer.composeMany(slotOffers: offers, plan: look, objective: .lowestPrice, currency: "USD", budget: 400, excluding: [])
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 1,
+            avoiding: first.map { Set($0.map(\.chosen.productID)) }
+        )
+        XCTAssertEqual(next.first?.first { $0.slot == .top }?.chosen.productID, "other")
+    }
+
+    func testTopAndBottomDoNotStayPaired() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.bottom)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let offers: [GarmentSlot: [Offer]] = [
+            .top: [
+                sampleOffer(id: "t0", title: "Oxford shirt", color: .navy, price: 10),
+                sampleOffer(id: "t1", title: "Oxford shirt", color: .black, price: 20),
+            ],
+            .bottom: [
+                sampleOffer(id: "b0", title: "Chino pants", slot: .bottom, color: .navy, price: 30),
+                sampleOffer(id: "b1", title: "Chino pants", slot: .bottom, color: .black, price: 40),
+            ],
+        ]
+        let first = Composer.composeMany(slotOffers: offers, plan: look, objective: .lowestPrice, currency: "USD", budget: 400, excluding: [])
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 1,
+            avoiding: first.map { Set($0.map(\.chosen.productID)) }
+        )
+        let again = Set(next[0].map(\.chosen.productID))
+        XCTAssertFalse(first.contains { Set($0.map(\.chosen.productID)) == again })
+    }
+
+    func testRotationMovesToAnotherProduct() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let offers = [
+            sampleOffer(id: "a-navy", productID: "A", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "a-white", productID: "A", title: "Oxford shirt", color: .white, price: 12),
+            sampleOffer(id: "b-black", productID: "B", title: "Oxford shirt", color: .black, price: 20),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.top: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["A", "B"],
+            seed: 0
+        )
+        XCTAssertEqual(next.first?.first?.chosen.productID, "B")
+    }
+
+    func testBudgetRepairKeepsTheReshuffledPiece() {
+        let look = plan(allowed: [.navy, .black], base: .navy)
+        let offers = [
+            sampleOffer(id: "cheap", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "other", title: "Oxford shirt", color: .black, price: 80),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.top: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 50,
+            excluding: ["cheap", "other"],
+            seed: 0
+        )
+        XCTAssertEqual(next.first?.first?.chosen.id, "other")
+    }
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {
@@ -507,6 +610,7 @@ private func plan(allowed: Set<ColorFamily>, base: ColorFamily, accent: ColorFam
 
 private func sampleOffer(
     id: String,
+    productID: String? = nil,
     title: String,
     slot: GarmentSlot = .top,
     color: ColorFamily,
@@ -514,7 +618,7 @@ private func sampleOffer(
 ) -> Offer {
     Offer(
         id: id,
-        productID: id,
+        productID: productID ?? id,
         title: title,
         brand: "Uniqlo",
         slot: slot,
