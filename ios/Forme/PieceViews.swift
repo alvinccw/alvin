@@ -85,7 +85,7 @@ struct PaletteStrip: View {
                 Text(L10n.text("Colors in this set", language))
                     .font(FormeFont.sans(12, weight: .semibold))
                     .foregroundStyle(FormeColor.muted)
-                HStack(spacing: 12) {
+                FlowLayout(spacing: 10) {
                     ForEach(swatches, id: \.0) { name, color in
                         HStack(spacing: 6) {
                             Circle()
