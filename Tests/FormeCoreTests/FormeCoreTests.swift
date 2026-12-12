@@ -436,6 +436,59 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sets.count, 2)
         XCTAssertNotEqual(sets[0][0].chosen.id, sets[1][0].chosen.id)
     }
+
+    func testAnotherLookDoesNotRepeatTheShownSets() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.shoes)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .white, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let tops = [
+            sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 20),
+            sampleOffer(id: "c", title: "Oxford shirt", color: .black, price: 30),
+        ]
+        let shoes = [
+            sampleOffer(id: "s1", title: "Leather shoe", slot: .shoes, color: .black, price: 40),
+            sampleOffer(id: "s2", title: "Leather shoe", slot: .shoes, color: .white, price: 50),
+            sampleOffer(id: "s3", title: "Leather shoe", slot: .shoes, color: .navy, price: 60),
+        ]
+        let offers: [GarmentSlot: [Offer]] = [.top: tops, .shoes: shoes]
+        let first = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: []
+        )
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 0
+        )
+        XCTAssertEqual(next.count, 1)
+        let again = Set(next[0].map(\.chosen.productID))
+        XCTAssertFalse(first.contains { Set($0.map(\.chosen.productID)) == again })
+
+        let leftover = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["a", "b", "s1", "s2"],
+            seed: 1
+        )
+        XCTAssertEqual(leftover.map { $0.map(\.chosen.productID).sorted() }, [["c", "s3"]])
+    }
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {

@@ -7,7 +7,8 @@ enum Ranker {
         plan: LookPlan,
         objective: HuntObjective,
         currency: String,
-        excluding: Set<String>
+        excluding: Set<String>,
+        seed: Int = 0
     ) -> [Offer] {
         var pool = offers.filter { offer in
             offer.currency == currency && offer.price > 0 && TitleGate.allows(offer.title, spec: spec)
@@ -20,7 +21,7 @@ enum Ranker {
         pool = pool.filter { seen.insert($0.id).inserted }
         let fresh = pool.filter { !excluding.contains($0.productID) }
         if !fresh.isEmpty { pool = fresh }
-        return pool.sorted { lhs, rhs in
+        let ranked = pool.sorted { lhs, rhs in
             switch objective {
             case .lowestPrice:
                 if lhs.price != rhs.price { return lhs.price < rhs.price }
@@ -35,6 +36,15 @@ enum Ranker {
                 return lhs.price < rhs.price
             }
         }
+        guard fresh.isEmpty, !excluding.isEmpty, ranked.count > 1 else { return ranked }
+        // The shortlist is already on screen. Shift the main piece further than the others
+        // so the next outfit is a different combination, not the same cheapest set again.
+        var shift = abs(seed) % ranked.count
+        if spec.slot == .top || spec.slot == .dress || spec.slot == .bottom {
+            shift = (shift + 1) % ranked.count
+        }
+        guard shift != 0 else { return ranked }
+        return Array(ranked[shift...] + ranked[..<shift])
     }
 
     static func score(_ offer: Offer, _ spec: SlotSpec, _ plan: LookPlan) -> Double {
@@ -63,7 +73,8 @@ enum Composer {
         objective: HuntObjective,
         currency: String,
         budget: Double,
-        excluding: Set<String>
+        excluding: Set<String>,
+        seed: Int = 0
     ) -> [SlotPick] {
         var chosenColors: [ColorFamily] = []
         var picks: [SlotPick] = []
@@ -74,7 +85,8 @@ enum Composer {
                 plan: plan,
                 objective: objective,
                 currency: currency,
-                excluding: excluding
+                excluding: excluding,
+                seed: seed
             )
             let compatible = ranked.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
             let list = compatible.isEmpty ? ranked : compatible
@@ -95,6 +107,7 @@ enum Composer {
         currency: String,
         budget: Double,
         excluding: Set<String>,
+        seed: Int = 0,
         limit: Int = 3
     ) -> [[SlotPick]] {
         var sets: [[SlotPick]] = []
@@ -106,12 +119,18 @@ enum Composer {
                 objective: objective,
                 currency: currency,
                 budget: budget,
-                excluding: used
+                excluding: used,
+                seed: seed
             )
             let ids = Set(picks.map(\.chosen.productID))
             if ids.isEmpty { break }
             if sets.contains(where: { Set($0.map(\.chosen.productID)) == ids }) { break }
+            // A pick from `used` means the shortlist was already taken, so this is a reshuffle.
+            // Keep one reshuffled outfit, and do not fill the rest of the row with repeats.
+            let reshuffle = !ids.isDisjoint(with: used)
+            if reshuffle && !sets.isEmpty { break }
             sets.append(picks)
+            if reshuffle { break }
             used.formUnion(ids)
         }
         return sets

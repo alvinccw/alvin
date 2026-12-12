@@ -63,7 +63,8 @@ public actor HuntService {
             objective: objective,
             currency: shopped.currency,
             budget: budget,
-            excluding: excluding
+            excluding: excluding,
+            seed: seed
         )
         let groups = sets.isEmpty ? [[SlotPick]()] : sets
         return groups.map { picks in
