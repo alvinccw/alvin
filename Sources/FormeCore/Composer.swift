@@ -127,13 +127,14 @@ enum Composer {
         excluding: Set<String>,
         seed: Int = 0,
         avoiding: [Set<String>] = [],
+        openSet: Set<String>? = nil,
         limit: Int = 3
     ) -> [[SlotPick]] {
         var sets: [[SlotPick]] = []
         var used = excluding
         var attempt = 0
         var fallback: [SlotPick]?
-        let open = avoiding.first
+        let open = openSet ?? avoiding.first
         while sets.count < limit && attempt < 8 {
             let picks = compose(
                 slotOffers: slotOffers,

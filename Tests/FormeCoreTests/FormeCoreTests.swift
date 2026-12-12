@@ -592,6 +592,32 @@ final class FormeCoreTests: XCTestCase {
         )
         XCTAssertEqual(next.first?.first?.chosen.id, "other")
     }
+
+    func testFallbackSkipsTheOpenSetRatherThanTheFirst() {
+        let look = LookPlan(
+            slots: [spec(.bottom)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "pants"
+        )
+        let offers = [
+            sampleOffer(id: "cheap", title: "Chino pants", slot: .bottom, color: .navy, price: 30),
+            sampleOffer(id: "other", title: "Chino pants", slot: .bottom, color: .black, price: 40),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.bottom: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["cheap", "other"],
+            seed: 1,
+            avoiding: [["cheap"], ["other"]],
+            openSet: ["other"]
+        )
+        XCTAssertEqual(next.first?.first?.chosen.id, "cheap")
+    }
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {
