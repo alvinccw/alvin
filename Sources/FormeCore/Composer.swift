@@ -7,10 +7,11 @@ enum Ranker {
         plan: LookPlan,
         objective: HuntObjective,
         currency: String,
-        excluding: Set<String>
+        excluding: Set<String>,
+        seed: Int = 0
     ) -> [Offer] {
         var pool = offers.filter { offer in
-            offer.currency == currency && offer.price > 0 && TitleGate.allows(offer.title, spec: spec)
+            offer.currency == currency && offer.price.isFinite && offer.price > 0 && TitleGate.allows(offer.title, spec: spec)
         }
         pool = pool.filter { offer in
             guard let family = offer.colorFamily else { return true }
@@ -20,7 +21,7 @@ enum Ranker {
         pool = pool.filter { seen.insert($0.id).inserted }
         let fresh = pool.filter { !excluding.contains($0.productID) }
         if !fresh.isEmpty { pool = fresh }
-        return pool.sorted { lhs, rhs in
+        let ranked = pool.sorted { lhs, rhs in
             switch objective {
             case .lowestPrice:
                 if lhs.price != rhs.price { return lhs.price < rhs.price }
@@ -35,6 +36,33 @@ enum Ranker {
                 return lhs.price < rhs.price
             }
         }
+        guard fresh.isEmpty, !excluding.isEmpty else { return ranked }
+        return rotateProducts(ranked, seed: seed, slot: spec.slot)
+    }
+
+    /// Move to the next product, not the next color of the same product.
+    /// Top and bottom use different phases so they do not stay locked in the old pairing.
+    private static func rotateProducts(_ ranked: [Offer], seed: Int, slot: GarmentSlot) -> [Offer] {
+        var order: [String] = []
+        var grouped: [String: [Offer]] = [:]
+        for offer in ranked {
+            if grouped[offer.productID] == nil { order.append(offer.productID) }
+            grouped[offer.productID, default: []].append(offer)
+        }
+        guard order.count > 1 else { return ranked }
+        let phase: Int
+        switch slot {
+        case .top, .dress: phase = 1
+        case .bottom: phase = 2
+        case .outerwear: phase = 3
+        case .shoes: phase = 0
+        case .accessory: phase = 4
+        }
+        var shift = (abs(seed) + phase) % order.count
+        if shift == 0, slot == .top || slot == .dress { shift = 1 }
+        guard shift != 0 else { return ranked }
+        let turned = Array(order[shift...] + order[..<shift])
+        return turned.flatMap { grouped[$0] ?? [] }
     }
 
     static func score(_ offer: Offer, _ spec: SlotSpec, _ plan: LookPlan) -> Double {
@@ -57,13 +85,20 @@ enum Ranker {
 }
 
 enum Composer {
+    /// One offer per product, in ranked order. A swap is another garment, not another color of the same one.
+    static func oneEach(_ ranked: [Offer]) -> [Offer] {
+        var seen = Set<String>()
+        return ranked.filter { seen.insert($0.productID).inserted }
+    }
+
     static func compose(
         slotOffers: [GarmentSlot: [Offer]],
         plan: LookPlan,
         objective: HuntObjective,
         currency: String,
         budget: Double,
-        excluding: Set<String>
+        excluding: Set<String>,
+        seed: Int = 0
     ) -> [SlotPick] {
         var chosenColors: [ColorFamily] = []
         var picks: [SlotPick] = []
@@ -74,17 +109,67 @@ enum Composer {
                 plan: plan,
                 objective: objective,
                 currency: currency,
-                excluding: excluding
+                excluding: excluding,
+                seed: seed
             )
             let compatible = ranked.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
-            let list = compatible.isEmpty ? ranked : compatible
+            let list = oneEach(compatible.isEmpty ? ranked : compatible)
             guard let best = list.first else { continue }
             picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: Array(list.dropFirst().prefix(6))))
             if let family = best.colorFamily { chosenColors.append(family) }
         }
-        repair(&picks, budget: budget)
+        repair(&picks, budget: budget, hold: excluding)
         picks.sort { order($0.slot) < order($1.slot) }
         return picks
+    }
+
+    /// Several full outfits from the same stock, each using different products.
+    static func composeMany(
+        slotOffers: [GarmentSlot: [Offer]],
+        plan: LookPlan,
+        objective: HuntObjective,
+        currency: String,
+        budget: Double,
+        excluding: Set<String>,
+        seed: Int = 0,
+        avoiding: [Set<String>] = [],
+        openSet: Set<String>? = nil,
+        limit: Int = 3
+    ) -> [[SlotPick]] {
+        var sets: [[SlotPick]] = []
+        var used = excluding
+        var attempt = 0
+        var fallback: [SlotPick]?
+        let open = openSet ?? avoiding.first
+        while sets.count < limit && attempt < 8 {
+            let picks = compose(
+                slotOffers: slotOffers,
+                plan: plan,
+                objective: objective,
+                currency: currency,
+                budget: budget,
+                excluding: used,
+                seed: seed + attempt
+            )
+            attempt += 1
+            let ids = Set(picks.map(\.chosen.productID))
+            if ids.isEmpty { break }
+            if sets.contains(where: { Set($0.map(\.chosen.productID)) == ids }) { break }
+            if avoiding.contains(ids) {
+                if ids != open { fallback = picks }
+                else if fallback == nil { fallback = picks }
+                continue
+            }
+            // Reusing a product already chosen, or already on screen, is a reshuffle.
+            // Keep one of those, and do not fill the rest of the row with repeats.
+            let reshuffle = !ids.isDisjoint(with: used)
+            if reshuffle && !sets.isEmpty { break }
+            sets.append(picks)
+            if reshuffle { break }
+            used.formUnion(ids)
+        }
+        if sets.isEmpty, let fallback { return [fallback] }
+        return sets
     }
 
     /// A date look asks for a dress first. When that search is empty, the top and bottom
@@ -109,12 +194,12 @@ enum Composer {
         return true
     }
 
-    private static func repair(_ picks: inout [SlotPick], budget: Double) {
+    private static func repair(_ picks: inout [SlotPick], budget: Double, hold: Set<String>) {
         func total(_ picks: [SlotPick]) -> Double { picks.reduce(0) { $0 + $1.chosen.price } }
         guard total(picks) > budget + 0.5 else { return }
         var best: (index: Int, offer: Offer, saved: Double)?
         for (index, pick) in picks.enumerated() {
-            for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price {
+            for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) {
                 let saved = pick.chosen.price - alternate.price
                 if best == nil || saved > best!.saved {
                     best = (index, alternate, saved)

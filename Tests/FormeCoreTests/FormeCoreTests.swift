@@ -94,6 +94,12 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(plan.slots.contains { $0.slot == .shoes })
     }
 
+    func testBothKeepsTheShoeScale() {
+        XCTAssertEqual(Department.womens.shoeFit(keeping: .mens), .womens)
+        XCTAssertEqual(Department.mens.shoeFit(keeping: .womens), .mens)
+        XCTAssertEqual(Department.all.shoeFit(keeping: .womens), .womens)
+    }
+
     func testWorkUpgradesStreet() {
         var profile = ShopperProfile.sample
         profile.styles = [.street]
@@ -354,6 +360,338 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(swapped.total, 25)
         XCTAssertEqual(swapped.pieces[0].chosen.id, "b")
         XCTAssertEqual(swapped.pieces[0].alternates.first?.id, "a")
+        XCTAssertEqual(swapped.sourceLine, "In stock at Uniqlo.")
+        var broken = ShopperProfile.sample
+        broken.heightCM = 300
+        broken.weightKG = .nan
+        broken.budget = .nan
+        broken.shoeSize = 10_000
+        broken.marketID = "nope"
+        let clean = broken.sanitized()
+        XCTAssertEqual(clean.heightCM, 210)
+        XCTAssertEqual(clean.weightKG, 65)
+        XCTAssertEqual(clean.marketID, "sg")
+        XCTAssertEqual(clean.budget, Markets.market(id: "sg").defaultBudget)
+        XCTAssertLessThanOrEqual(clean.shoeSize, clean.shoeSystem.range.upperBound)
+    }
+
+    func testMoneyUsesTheCountrySymbol() {
+        XCTAssertEqual(Format.money(900, "HKD"), "HK$900")
+        XCTAssertEqual(Format.money(180, "SGD"), "S$180")
+        XCTAssertEqual(Format.money(15000, "JPY"), "¥15,000")
+        XCTAssertEqual(Format.money(16, "USD"), "US$16")
+        XCTAssertEqual(Format.money(.nan, "HKD"), "HK$—")
+        XCTAssertEqual(Format.sizeNumber(9), "9")
+        XCTAssertEqual(Format.sizeNumber(9.5), "9.5")
+        XCTAssertEqual(Format.sizeNumber(.nan), "—")
+        XCTAssertFalse(Format.sizeNumber(1e20).isEmpty)
+        XCTAssertNil(WebLink.page(URL(string: "http://www.uniqlo.com/us")!))
+        if let script = URL(string: "javascript:alert(1)") {
+            XCTAssertNil(WebLink.page(script))
+        }
+        XCTAssertEqual(WebLink.page(URL(string: "https://www.uniqlo.com/us")!)?.host, "www.uniqlo.com")
+        XCTAssertNil(WebLink.image("http://cdn.example/a.jpg"))
+        XCTAssertEqual(WebLink.image("https://cdn.example/a.jpg")?.scheme, "https")
+    }
+
+    func testMissingLanguageFollowsThePhone() {
+        XCTAssertEqual(Speech.language(matching: "zh-HK"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "zh-Hant-HK"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "zh-Hans-CN"), "zh-Hans")
+        XCTAssertEqual(Speech.language(matching: "zh"), "zh-Hant")
+        XCTAssertEqual(Speech.language(matching: "ja-JP"), "ja")
+        XCTAssertEqual(Speech.language(matching: "en-US"), "en")
+        var profile = ShopperProfile.sample
+        profile.languageCode = nil
+        XCTAssertEqual(profile.appLanguage, Speech.phoneLanguage())
+        profile.languageCode = "zh-Hant"
+        XCTAssertEqual(profile.hongKongCatalogLanguage, "zh_HK")
+    }
+
+    func testHongKongSearchWordsAreTraditionalChinese() {
+        XCTAssertEqual(Queries.localized("oxford shirt", language: "zh-Hant"), "牛津襯衫")
+        XCTAssertEqual(Queries.localized("jeans", language: "zh_HK"), "牛仔褲")
+        XCTAssertEqual(ColorFamily.detect("09 黑色"), .black)
+        XCTAssertEqual(ColorFamily.detect("60 淺藍色"), .blue)
+        XCTAssertEqual(ColorFamily.detect("粉紅色"), .pink)
+        XCTAssertEqual(ColorFamily.detect("粉红"), .pink)
+        XCTAssertEqual(ColorFamily.detect("紅色"), .red)
+        XCTAssertEqual(Markets.displayName(Markets.market(id: "hk"), language: "zh-Hant"), "香港")
+    }
+
+    func testHongKongCatalogKeepsTheInStockSize() {
+        let listings = HongKongParser.listings(from: Data(hongKongSearchJSON.utf8))
+        XCTAssertEqual(listings.count, 1)
+        XCTAssertEqual(listings[0].productCode, "u0000000055637")
+        XCTAssertEqual(listings[0].price, 149)
+        let offers = HongKongParser.offers(
+            detail: Data(hongKongDetailJSON.utf8),
+            product: listings[0],
+            language: "zh_HK",
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .cm,
+            department: .mens
+        )
+        XCTAssertEqual(offers.count, 1)
+        XCTAssertEqual(offers[0].sizeLabel, "M")
+        XCTAssertEqual(offers[0].currency, "HKD")
+        XCTAssertEqual(offers[0].price, 149)
+        XCTAssertEqual(offers[0].colorFamily, .black)
+        XCTAssertTrue(HongKongParser.accepts(sex: "男女裝", english: "UNISEX", department: .mens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "男女裝", english: "UNISEX", department: .womens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "UNISEX", english: "UNISEX", gender: "男裝 Men", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "UNISEX", english: "UNISEX", gender: "男裝 Men", department: .womens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "男裝", english: "MEN", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .mens))
+        XCTAssertTrue(HongKongParser.accepts(sex: "女裝", english: "WOMEN", department: .womens))
+        XCTAssertTrue(offers[0].productURL.absoluteString.contains("pid=u0000000055637"))
+        XCTAssertTrue(offers[0].productURL.scheme == "https")
+        XCTAssertFalse(HongKongParser.accepts(sex: "男孩", english: "BOY", department: .mens))
+        XCTAssertFalse(HongKongParser.accepts(sex: "男孩", english: "", department: .all))
+        XCTAssertFalse(TitleGate.allows("男孩 T恤", spec: spec(.top)))
+        let numbered = HongKongParser.listings(from: Data(#"{"success":true,"resp":[{"productList":[{"productCode":55637,"name":"牛津襯衫","minPrice":149,"stock":"Y"}]}]}"#.utf8))
+        XCTAssertEqual(numbered.first?.productCode, "55637")
+    }
+
+    func testSeveralSetsUseDifferentProducts() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let sets = Composer.composeMany(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 40),
+                    sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 30),
+                    sampleOffer(id: "c", title: "Oxford shirt", color: .black, price: 25),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertGreaterThanOrEqual(sets.count, 2)
+        XCTAssertNotEqual(sets[0][0].chosen.id, sets[1][0].chosen.id)
+    }
+
+    func testAnotherLookDoesNotRepeatTheShownSets() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.shoes)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .white, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let tops = [
+            sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 20),
+            sampleOffer(id: "c", title: "Oxford shirt", color: .black, price: 30),
+        ]
+        let shoes = [
+            sampleOffer(id: "s1", title: "Leather shoe", slot: .shoes, color: .black, price: 40),
+            sampleOffer(id: "s2", title: "Leather shoe", slot: .shoes, color: .white, price: 50),
+            sampleOffer(id: "s3", title: "Leather shoe", slot: .shoes, color: .navy, price: 60),
+        ]
+        let offers: [GarmentSlot: [Offer]] = [.top: tops, .shoes: shoes]
+        let first = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: []
+        )
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 0
+        )
+        XCTAssertEqual(next.count, 1)
+        let again = Set(next[0].map(\.chosen.productID))
+        XCTAssertFalse(first.contains { Set($0.map(\.chosen.productID)) == again })
+
+        let leftover = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["a", "b", "s1", "s2"],
+            seed: 1
+        )
+        XCTAssertEqual(leftover.map { $0.map(\.chosen.productID).sorted() }, [["c", "s3"]])
+    }
+
+    func testTwoChoicesStillChangeTheOutfit() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.shoes)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let offers: [GarmentSlot: [Offer]] = [
+            .top: [
+                sampleOffer(id: "cheap", title: "Oxford shirt", color: .navy, price: 10),
+                sampleOffer(id: "other", title: "Oxford shirt", color: .black, price: 20),
+            ],
+            .shoes: [
+                sampleOffer(id: "shoe", title: "Leather shoe", slot: .shoes, color: .black, price: 40),
+            ],
+        ]
+        let first = Composer.composeMany(slotOffers: offers, plan: look, objective: .lowestPrice, currency: "USD", budget: 400, excluding: [])
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 1,
+            avoiding: first.map { Set($0.map(\.chosen.productID)) }
+        )
+        XCTAssertEqual(next.first?.first { $0.slot == .top }?.chosen.productID, "other")
+    }
+
+    func testTopAndBottomDoNotStayPaired() {
+        let look = LookPlan(
+            slots: [spec(.top), spec(.bottom)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "shirt"
+        )
+        let offers: [GarmentSlot: [Offer]] = [
+            .top: [
+                sampleOffer(id: "t0", title: "Oxford shirt", color: .navy, price: 10),
+                sampleOffer(id: "t1", title: "Oxford shirt", color: .black, price: 20),
+            ],
+            .bottom: [
+                sampleOffer(id: "b0", title: "Chino pants", slot: .bottom, color: .navy, price: 30),
+                sampleOffer(id: "b1", title: "Chino pants", slot: .bottom, color: .black, price: 40),
+            ],
+        ]
+        let first = Composer.composeMany(slotOffers: offers, plan: look, objective: .lowestPrice, currency: "USD", budget: 400, excluding: [])
+        let shown = Set(first.flatMap { $0.map(\.chosen.productID) })
+        let next = Composer.composeMany(
+            slotOffers: offers,
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: shown,
+            seed: 1,
+            avoiding: first.map { Set($0.map(\.chosen.productID)) }
+        )
+        let again = Set(next[0].map(\.chosen.productID))
+        XCTAssertFalse(first.contains { Set($0.map(\.chosen.productID)) == again })
+    }
+
+    func testRotationMovesToAnotherProduct() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let offers = [
+            sampleOffer(id: "a-navy", productID: "A", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "a-white", productID: "A", title: "Oxford shirt", color: .white, price: 12),
+            sampleOffer(id: "b-black", productID: "B", title: "Oxford shirt", color: .black, price: 20),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.top: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["A", "B"],
+            seed: 0
+        )
+        XCTAssertEqual(next.first?.first?.chosen.productID, "B")
+    }
+
+    func testBudgetRepairKeepsTheReshuffledPiece() {
+        let look = plan(allowed: [.navy, .black], base: .navy)
+        let offers = [
+            sampleOffer(id: "cheap", title: "Oxford shirt", color: .navy, price: 10),
+            sampleOffer(id: "other", title: "Oxford shirt", color: .black, price: 80),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.top: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 50,
+            excluding: ["cheap", "other"],
+            seed: 0
+        )
+        XCTAssertEqual(next.first?.first?.chosen.id, "other")
+    }
+
+    func testFallbackSkipsTheOpenSetRatherThanTheFirst() {
+        let look = LookPlan(
+            slots: [spec(.bottom)],
+            fallbackSlots: [],
+            color: ColorPlan(base: .navy, accent: nil, allowed: [.navy, .black], note: "Navy."),
+            summary: "Classic",
+            searchPhrase: "pants"
+        )
+        let offers = [
+            sampleOffer(id: "cheap", title: "Chino pants", slot: .bottom, color: .navy, price: 30),
+            sampleOffer(id: "other", title: "Chino pants", slot: .bottom, color: .black, price: 40),
+        ]
+        let next = Composer.composeMany(
+            slotOffers: [.bottom: offers],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: ["cheap", "other"],
+            seed: 1,
+            avoiding: [["cheap"], ["other"]],
+            openSet: ["other"]
+        )
+        XCTAssertEqual(next.first?.first?.chosen.id, "cheap")
+    }
+
+    func testAnotherSeedSearchesADifferentGarment() {
+        var profile = ShopperProfile.sample
+        profile.styles = [.classic]
+        profile.climate = .mild
+        let first = StyleEngine.plan(profile: profile, occasion: .everyday, seed: 0)
+        let next = StyleEngine.plan(profile: profile, occasion: .everyday, seed: 1)
+        XCTAssertEqual(first.slots.first { $0.slot == .top }?.queries.first, "oxford shirt")
+        XCTAssertEqual(next.slots.first { $0.slot == .top }?.queries.first, "dress shirt")
+        XCTAssertEqual(next.slots.first { $0.slot == .bottom }?.queries.first, "pleated pants")
+    }
+
+    func testSwapOffersADifferentProduct() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "a-navy", productID: "A", title: "Oxford shirt", color: .navy, price: 10),
+                    sampleOffer(id: "a-white", productID: "A", title: "Oxford shirt", color: .white, price: 12),
+                    sampleOffer(id: "b-black", productID: "B", title: "Linen shirt", color: .black, price: 20),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first?.chosen.productID, "A")
+        XCTAssertEqual(picks.first?.alternates.map(\.productID), ["B"])
+    }
+
+    func testCatalogWindowSkipsClothesAlreadyShown() {
+        let items = ["a", "b", "c", "d", "e", "f"]
+        XCTAssertEqual(CatalogWindow.select(items, seed: 0, count: 3), ["a", "b", "c"])
+        XCTAssertEqual(CatalogWindow.select(items, seed: 1, count: 3) { !["a", "b", "c"].contains($0) }, ["f", "d", "e"])
+        XCTAssertEqual(CatalogWindow.select(items, seed: 0, count: 3) { $0 == "f" }, ["f", "a", "b"])
     }
 }
 
@@ -373,6 +711,7 @@ private func plan(allowed: Set<ColorFamily>, base: ColorFamily, accent: ColorFam
 
 private func sampleOffer(
     id: String,
+    productID: String? = nil,
     title: String,
     slot: GarmentSlot = .top,
     color: ColorFamily,
@@ -380,7 +719,7 @@ private func sampleOffer(
 ) -> Offer {
     Offer(
         id: id,
-        productID: id,
+        productID: productID ?? id,
         title: title,
         brand: "Uniqlo",
         slot: slot,
@@ -415,6 +754,18 @@ private let detailJSON = """
 
 private let stockJSON = """
 {"status":"ok","result":{"1":{"statusCode":"IN_STOCK"},"2":{"statusCode":"IN_STOCK"},"3":{"statusCode":"STOCK_OUT"}}}
+"""
+
+private let hongKongSearchJSON = """
+{"success":true,"resp":[{"productList":[{"productCode":"u0000000055637","name":"牛津襯衫","sex":"男裝","sex4enGB":"MEN","minPrice":149,"originPrice":199,"mainPic":"/hmall/test/u0000000055637/main/first/561/1.jpg","score":4.6,"stock":"Y"}],"productSum":1}]}
+"""
+
+private let hongKongDetailJSON = """
+{"success":true,"resp":[{"spuInfo":{"rows":[
+{"productId":"sku-s","enabledFlag":"Y","sizeText":"S","style":"白色","price":149,"varyPrice":149},
+{"productId":"sku-m","enabledFlag":"Y","sizeText":"M","style":"黑色","price":149,"varyPrice":149},
+{"productId":"sku-l","enabledFlag":"Y","sizeText":"L","style":"黑色","price":149,"varyPrice":149}
+]},"stockInfo":{"skuStocks":{"sku-s":0,"sku-m":4,"sku-l":2}}}]}
 """
 
 private let shopifyJSON = """

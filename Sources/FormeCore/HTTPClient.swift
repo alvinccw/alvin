@@ -8,9 +8,14 @@ struct HTTPFailure: Error {
 }
 
 actor HTTPClient {
+    private struct Waiter {
+        var id: UUID
+        var continuation: CheckedContinuation<Void, Error>
+    }
+
     private let session: URLSession
     private var inFlight = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [Waiter] = []
     private let limit: Int
 
     init(limit: Int = 6) {
@@ -23,8 +28,9 @@ actor HTTPClient {
     }
 
     func data(_ request: URLRequest) async throws -> Data {
-        await acquire()
+        try await acquire()
         defer { release() }
+        try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw HTTPFailure(status: http.statusCode)
@@ -35,22 +41,38 @@ actor HTTPClient {
         return data
     }
 
-    private func acquire() async {
+    /// A cancelled search must leave the queue. Resuming the same continuation twice crashes the process.
+    private func acquire() async throws {
+        try Task.checkCancellation()
         if inFlight < limit {
             inFlight += 1
             return
         }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiters.append(continuation)
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                waiters.append(Waiter(id: id, continuation: continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelWait(id) }
         }
     }
 
+    private func cancelWait(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
     private func release() {
-        if waiters.isEmpty {
-            inFlight -= 1
-        } else {
-            waiters.removeFirst().resume()
+        guard !waiters.isEmpty else {
+            inFlight = max(0, inFlight - 1)
+            return
         }
+        waiters.removeFirst().continuation.resume()
     }
 }
 

@@ -18,7 +18,7 @@ swift test
 
 A price in the total is a live store price for a size that the store currently marks in stock. Checkout happens on that store's site, on the color and size that were checked.
 
-Hong Kong's Uniqlo site does not answer this app. If you pick Hong Kong, Forme tries it, and when it gets nothing it shops Singapore and says so. Zalora, H&M, Zara, and Uniqlo Hong Kong stay one tap away.
+Hong Kong searches Uniqlo Hong Kong and shows prices in Hong Kong dollars. If that catalog does not answer, Forme shops Singapore and says so. Zalora, H&M, and Zara stay one tap away. The app can run in English, Traditional Chinese, Simplified Chinese, or Japanese.
 
 Sizes from height and weight are estimates, in the same spirit as a shop's size chart. Set the top size or waist you already wear and that replaces the estimate. Shoe labels follow the country: US numbers in the US and Singapore, UK numbers in the UK, EU numbers in France and Germany, centimeters in Japan and Korea.
 

@@ -7,6 +7,9 @@ import FormeCore
 final class AppModel {
     var profile: ShopperProfile?
     var bundle: OutfitBundle?
+    var sets: [OutfitBundle]
+    var setIndex: Int
+    var languageCode: String
     var saved: [OutfitBundle]
     var occasion: Occasion
     var objective: HuntObjective
@@ -16,6 +19,8 @@ final class AppModel {
     private var seed = 0
     private var dressGeneration = 0
     private var huntGeneration = 0
+    private var dressTask: Task<Void, Never>?
+    private var huntTask: Task<HuntResult, Never>?
     private let service = HuntService()
 
     init(previewProfile: ShopperProfile? = nil) {
@@ -23,19 +28,33 @@ final class AppModel {
             profile = previewProfile
             saved = []
             occasion = previewProfile.occasions.first ?? .everyday
+            languageCode = previewProfile.languageCode ?? LanguageChoice.preferred()
         } else {
-            let stored = FormeStore.loadProfile()
+            let stored = FormeStore.loadProfile().map(Self.opened)
             profile = stored
             saved = FormeStore.loadLooks()
-            occasion = stored?.occasions.first ?? .everyday
+            let kept: [Occasion] = [.everyday, .work, .weekend, .date]
+            let first = stored?.occasions.first ?? .everyday
+            occasion = kept.contains(first) ? first : .everyday
+            languageCode = stored?.languageCode ?? LanguageChoice.preferred()
+            if let stored { FormeStore.save(profile: stored) }
         }
+        sets = []
+        setIndex = 0
         objective = .bestMatch
         isWorking = false
         isHunting = false
         statusLine = ""
+        if previewProfile == nil, profile != nil {
+            isWorking = true
+            Task { await self.dress(excluding: []) }
+        }
     }
 
     func finishOnboarding(_ profile: ShopperProfile) {
+        var profile = Self.opened(profile)
+        if profile.languageCode == nil { profile.languageCode = languageCode }
+        languageCode = profile.languageCode ?? languageCode
         self.profile = profile
         FormeStore.save(profile: profile)
         occasion = profile.occasions.first ?? .everyday
@@ -43,9 +62,28 @@ final class AppModel {
         Task { await dress(excluding: []) }
     }
 
+    func setLanguage(_ code: String) {
+        let changed = code != languageCode
+        languageCode = code
+        guard var profile else { return }
+        profile.languageCode = code
+        let clean = profile.sanitized()
+        self.profile = clean
+        FormeStore.save(profile: clean)
+        guard changed else { return }
+        Task { await dress(excluding: []) }
+    }
+
+    func selectSet(_ index: Int) {
+        guard sets.indices.contains(index) else { return }
+        setIndex = index
+        bundle = sets[index]
+    }
+
     func updateProfile(_ profile: ShopperProfile) {
-        self.profile = profile
-        FormeStore.save(profile: profile)
+        let clean = Self.opened(profile)
+        self.profile = clean
+        FormeStore.save(profile: clean)
     }
 
     func select(occasion: Occasion) {
@@ -64,16 +102,34 @@ final class AppModel {
 
     func anotherLook() async {
         seed += 1
-        let excluding = Set(bundle?.pieces.map(\.chosen.productID) ?? [])
-        await dress(excluding: excluding)
+        let shown = sets.isEmpty ? (bundle.map { [$0] } ?? []) : sets
+        let open = sets.indices.contains(setIndex) ? sets[setIndex] : bundle
+        let excluding = Set(shown.flatMap { $0.pieces.map(\.chosen.productID) })
+        let avoiding = shown.map { Set($0.pieces.map(\.chosen.productID)) }
+        let openSet = open.map { Set($0.pieces.map(\.chosen.productID)) }
+        await dress(excluding: excluding, avoiding: avoiding, openSet: openSet)
     }
 
-    func dress(excluding: Set<String>) async {
-        guard let profile else { return }
+    func dress(excluding: Set<String>, avoiding: [Set<String>] = [], openSet: Set<String>? = nil) async {
+        dressTask?.cancel()
+        let task = Task { @MainActor in
+            await self.performDress(excluding: excluding, avoiding: avoiding, openSet: openSet)
+        }
+        dressTask = task
+        await task.value
+    }
+
+    private func performDress(excluding: Set<String>, avoiding: [Set<String>], openSet: Set<String>?) async {
+        guard let profile else {
+            isWorking = false
+            statusLine = ""
+            return
+        }
+        if Task.isCancelled { return }
         dressGeneration += 1
         let token = dressGeneration
         isWorking = true
-        statusLine = "Checking what's in stock in your size."
+        statusLine = L10n.text("Checking what's in stock in your size.", languageCode)
         let occasion = self.occasion
         let objective = self.objective
         let seed = self.seed
@@ -82,22 +138,28 @@ final class AppModel {
             occasion: occasion,
             objective: objective,
             seed: seed,
-            excluding: excluding
+            excluding: excluding,
+            avoiding: avoiding,
+            openSet: openSet
         )
         guard token == dressGeneration else { return }
-        // A cancelled search must not replace the outfit with an empty result.
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, self.profile != nil else {
             isWorking = false
             statusLine = ""
             return
         }
-        bundle = result
+        sets = result
+        setIndex = 0
+        bundle = result.first
         isWorking = false
         statusLine = ""
     }
 
     func swap(slot: GarmentSlot, offerID: String) {
-        bundle = bundle?.replacing(offerID: offerID, in: slot)
+        bundle = bundle?.replacing(offerID: offerID, in: slot, language: languageCode)
+        if sets.indices.contains(setIndex), let bundle {
+            sets[setIndex] = bundle
+        }
     }
 
     func saveCurrent() {
@@ -119,22 +181,51 @@ final class AppModel {
     func hunt(query: String, slot: GarmentSlot) async -> HuntResult? {
         guard let profile else { return HuntResult(offers: [], notice: nil) }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return HuntResult(offers: [], notice: nil) }
+        guard !trimmed.isEmpty else {
+            huntTask?.cancel()
+            huntGeneration += 1
+            isHunting = false
+            return HuntResult(offers: [], notice: nil)
+        }
+        huntTask?.cancel()
         huntGeneration += 1
         let token = huntGeneration
         isHunting = true
         let objective = self.objective
-        let result = await service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        let task = Task {
+            await self.service.hunt(query: trimmed, slot: slot, profile: profile, objective: objective)
+        }
+        huntTask = task
+        let result = await task.value
         guard token == huntGeneration else { return nil }
         isHunting = false
+        guard !Task.isCancelled else { return nil }
         return result
     }
 
     func reset() {
+        dressTask?.cancel()
+        huntTask?.cancel()
+        dressGeneration += 1
+        huntGeneration += 1
         profile = nil
         bundle = nil
+        sets = []
+        setIndex = 0
         saved = []
+        isWorking = false
+        isHunting = false
+        statusLine = ""
+        seed = 0
         FormeStore.clear()
+    }
+
+    private static func opened(_ profile: ShopperProfile) -> ShopperProfile {
+        var copy = profile.sanitized()
+        copy.styles = [copy.styles.first ?? .classic]
+        copy.lovedColors = []
+        copy.avoidedColors = []
+        return copy
     }
 
     var sizeLine: String {

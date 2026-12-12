@@ -11,6 +11,15 @@ public enum Department: String, Codable, CaseIterable, Sendable, Hashable, Ident
         case .all: "Both"
         }
     }
+
+    /// Men's and women's clothes use that shoe scale. Both keeps the scale already stored.
+    public func shoeFit(keeping current: ShoeFit) -> ShoeFit {
+        switch self {
+        case .womens: .womens
+        case .mens: .mens
+        case .all: current
+        }
+    }
 }
 
 public enum ShoeFit: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
@@ -157,6 +166,14 @@ public enum ColorFamily: String, Codable, CaseIterable, Sendable, Hashable, Iden
         if text.isEmpty { return nil }
         let rules: [(String, ColorFamily)] = [
             ("off white", .white), ("off-white", .white),
+            ("藏青", .navy), ("深藍", .navy), ("海军", .navy), ("海軍", .navy),
+            ("米白", .white), ("米色", .beige), ("膚色", .beige), ("肤色", .beige),
+            ("卡其", .beige), ("棕色", .brown), ("啡色", .brown), ("咖啡色", .brown),
+            ("黑色", .black), ("白色", .white), ("灰色", .gray),
+            ("藍色", .blue), ("蓝色", .blue), ("綠色", .green), ("绿色", .green),
+            ("粉紅", .pink), ("粉红", .pink), ("粉色", .pink), ("玫紅", .pink), ("玫红", .pink),
+            ("紅色", .red), ("红色", .red), ("黃色", .yellow), ("黄色", .yellow),
+            ("紫色", .purple), ("橙色", .orange), ("橘色", .orange),
             ("navy", .navy), ("black", .black), ("ivory", .white),
             ("cream", .beige), ("beige", .beige), ("khaki", .beige),
             ("camel", .brown), ("brown", .brown),
@@ -224,6 +241,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
     public var marketID: String
     public var knownTopSize: String?
     public var knownWaistInch: Int?
+    /// App language: en, zh-Hant, zh-Hans, or ja. Nil keeps the phone language.
+    public var languageCode: String?
 
     public init(
         name: String = "",
@@ -242,7 +261,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         climate: Climate = .mild,
         marketID: String,
         knownTopSize: String? = nil,
-        knownWaistInch: Int? = nil
+        knownWaistInch: Int? = nil,
+        languageCode: String? = nil
     ) {
         self.name = name
         self.department = department
@@ -261,6 +281,32 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         self.marketID = marketID
         self.knownTopSize = knownTopSize
         self.knownWaistInch = knownWaistInch
+        self.languageCode = languageCode
+    }
+
+    /// Drops NaN and values outside the ranges the steppers use, so a damaged save cannot crash formatting.
+    public func sanitized() -> ShopperProfile {
+        var copy = self
+        copy.name = String(copy.name.prefix(40))
+        copy.heightCM = Self.finite(copy.heightCM, fallback: 170, range: 140...210)
+        copy.weightKG = Self.finite(copy.weightKG, fallback: 65, range: 40...180)
+        copy.shoeSize = Self.finite(copy.shoeSize, fallback: copy.shoeSystem.range.lowerBound, range: copy.shoeSystem.range)
+        let market = Markets.market(id: copy.marketID)
+        copy.marketID = market.id
+        copy.budget = Self.finite(copy.budget, fallback: market.defaultBudget, range: market.budgetRange)
+        if copy.styles.isEmpty { copy.styles = [.classic] }
+        if copy.occasions.isEmpty { copy.occasions = [.everyday] }
+        if let waist = copy.knownWaistInch {
+            copy.knownWaistInch = min(max(waist, 22), 48)
+        }
+        let top = copy.knownTopSize?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        copy.knownTopSize = top.isEmpty ? nil : String(top.prefix(16))
+        return copy
+    }
+
+    private static func finite(_ value: Double, fallback: Double, range: ClosedRange<Double>) -> Double {
+        let base = value.isFinite ? value : fallback
+        return min(max(base, range.lowerBound), range.upperBound)
     }
 
     public static let sample = ShopperProfile(
@@ -365,7 +411,7 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
     public var shoppedMarketID: String
     public var createdAt: Date
 
-    public func replacing(offerID: String, in slot: GarmentSlot) -> OutfitBundle {
+    public func replacing(offerID: String, in slot: GarmentSlot, language: String = "en") -> OutfitBundle {
         guard let index = pieces.firstIndex(where: { $0.slot == slot }) else { return self }
         var pick = pieces[index]
         let pool = [pick.chosen] + pick.alternates
@@ -375,6 +421,10 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
         var copy = self
         copy.pieces[index] = pick
         copy.recomputeTotals()
+        let brands = Array(Set(copy.pieces.map(\.chosen.brand))).sorted()
+        copy.sourceLine = brands.isEmpty
+            ? Speech.line(.noStore, language: language)
+            : Speech.stocked(at: brands, language: language)
         return copy
     }
 

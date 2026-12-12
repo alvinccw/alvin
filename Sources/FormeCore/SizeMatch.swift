@@ -119,7 +119,7 @@ enum SizeMatch {
 enum TitleGate {
     static func allows(_ title: String, spec: SlotSpec) -> Bool {
         let hay = title.lowercased()
-        let kids = ["kids", "baby", "toddler", "infant", "キッズ", "ベビー", "enfants"]
+        let kids = ["kids", "baby", "toddler", "infant", "キッズ", "ベビー", "enfants", "男孩", "女孩", "兒童", "儿童", "男童", "女童", "幼児", "幼儿"]
         if kids.contains(where: { hay.contains($0) }) { return false }
         for term in spec.exclude {
             guard containsWord(hay, term) else { continue }

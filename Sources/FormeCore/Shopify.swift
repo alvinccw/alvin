@@ -8,6 +8,10 @@ struct ShopifyClient: Sendable {
         ("www.kotn.com", "Kotn"),
         ("www.girlfriend.com", "Girlfriend"),
         ("www.taylorstitch.com", "Taylor Stitch"),
+        ("www.outdoorvoices.com", "Outdoor Voices"),
+        ("www.cotopaxi.com", "Cotopaxi"),
+        ("www.ableclothing.com", "Able"),
+        ("www.pangaia.com", "Pangaia"),
     ]
 
     func offers(
@@ -121,18 +125,22 @@ enum ShopifyParser {
     }
 
     private static func productURL(domain: String, path: String?, handle: String?) -> URL? {
-        if let path, path.hasPrefix("http"), let url = URL(string: path) { return url }
-        if let path, path.hasPrefix("/") { return URL(string: "https://\(domain)\(path)") }
-        if let handle { return URL(string: "https://\(domain)/products/\(handle)") }
-        return nil
+        if let path, let url = URL(string: path), WebLink.page(url) != nil, hostMatches(url, domain: domain) {
+            return url
+        }
+        if let path, path.hasPrefix("/"), let url = URL(string: "https://\(domain)\(path)") { return WebLink.page(url) }
+        let safe = (handle ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        guard !safe.isEmpty, let url = URL(string: "https://\(domain)/products/\(safe)") else { return nil }
+        return WebLink.page(url)
+    }
+
+    private static func hostMatches(_ url: URL, domain: String) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == domain || host.hasSuffix("." + domain)
     }
 
     private static func absolute(_ raw: String?, domain: String) -> URL? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if raw.hasPrefix("http") { return URL(string: raw) }
-        if raw.hasPrefix("//") { return URL(string: "https:\(raw)") }
-        if raw.hasPrefix("/") { return URL(string: "https://\(domain)\(raw)") }
-        return URL(string: raw)
+        WebLink.image(raw, domain: domain)
     }
 }
 

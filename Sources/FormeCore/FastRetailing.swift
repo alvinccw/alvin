@@ -15,14 +15,14 @@ struct ListedProduct {
 struct FastRetailingClient: Sendable {
     var http: HTTPClient
 
-    func listing(store: Storefront, query: String) async -> (items: [ListedProduct], reached: Bool) {
+    func listing(store: Storefront, query: String, offset: Int = 0) async -> (items: [ListedProduct], reached: Bool) {
         guard var components = URLComponents(string: store.searchURL?.absoluteString ?? "") else {
             return ([], false)
         }
         components.queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "limit", value: "24"),
-            URLQueryItem(name: "offset", value: "0"),
+            URLQueryItem(name: "offset", value: String(max(0, offset))),
             URLQueryItem(name: "httpFailure", value: "true"),
         ]
         guard let url = components.url else { return ([], false) }
@@ -121,7 +121,7 @@ enum FastRetailingParser {
             guard code == "IN_STOCK" || code == "LOW_STOCK" else { continue }
             let sizeName = variant.size?.name ?? ""
             guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
-            guard let current = variant.prices?.current else { continue }
+            guard let current = variant.prices?.current, current.value.isFinite, current.value > 0 else { continue }
             let compare = variant.prices?.compareAt
             let colorName = variant.color?.name ?? ""
             let image = imageURL(result.images, colorCode: variant.color?.displayCode)
@@ -169,8 +169,8 @@ enum FastRetailingParser {
 
     private static func imageURL(_ images: FRImages?, colorCode: String?) -> URL? {
         guard let main = images?.main else { return nil }
-        if let colorCode, let url = main[colorCode]?.image.flatMap(URL.init(string:)) { return url }
-        return main.values.compactMap { $0.image.flatMap(URL.init(string:)) }.first
+        if let colorCode, let url = WebLink.image(main[colorCode]?.image) { return url }
+        return main.values.compactMap { WebLink.image($0.image) }.first
     }
 }
 
