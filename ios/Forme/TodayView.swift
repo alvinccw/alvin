@@ -99,7 +99,7 @@ struct TodayView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(greeting)
-                .font(FormeFont.display(36))
+                .font(FormeFont.display(40))
             Text(model.sizeLine)
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)

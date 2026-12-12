@@ -7,7 +7,8 @@ struct FormeApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                .tint(FormeColor.accent)
+                .tint(FormeColor.ink)
+                .onAppear { FormeChrome.apply() }
         }
     }
 }

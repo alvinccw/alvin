@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import FormeCore
 
 struct ChoiceGrid<Item: Identifiable & Hashable>: View {
@@ -39,6 +40,7 @@ struct StepperRow: View {
         }
         .padding(16)
         .formeCard()
+        .sensoryFeedback(.selection, trigger: value)
     }
 
     private func stepButton(_ system: String, _ action: @escaping () -> Void) -> some View {
@@ -49,7 +51,7 @@ struct StepperRow: View {
                 .background(FormeColor.chip)
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FormePress())
         .accessibilityLabel(system == "minus" ? "Decrease \(title)" : "Increase \(title)")
     }
 }
@@ -77,4 +79,18 @@ struct FieldBlock: View {
 
 func clampStep(_ value: Double, range: ClosedRange<Double>, delta: Double) -> Double {
     min(max(value + delta, range.lowerBound), range.upperBound)
+}
+
+extension View {
+    func formeKeyboardDone(_ language: String) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(L10n.text("Done", language)) {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                .font(FormeFont.sans(16, weight: .semibold))
+            }
+        }
+    }
 }

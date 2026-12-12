@@ -44,7 +44,7 @@ struct OnboardingView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(t("Back"))
                     Spacer()
-                    Text("\(page + 1) of \(lastPage + 1)")
+                    Text("\(page + 1) / \(lastPage + 1)")
                         .font(FormeFont.sans(13, weight: .semibold))
                         .foregroundStyle(FormeColor.muted)
                 }
@@ -52,12 +52,16 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     pageContent
+                        .id(page)
+                        .transition(.opacity.combined(with: .offset(y: 8)))
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
+            .formeKeyboardDone(language)
+            .animation(.spring(duration: 0.38, bounce: 0.05), value: page)
             PrimaryButton(title: page == lastPage ? t("Find my outfit") : (page == 0 ? t("Start") : t("Continue")), action: advance)
                 .disabled(!canContinue)
                 .opacity(canContinue ? 1 : 0.45)
@@ -65,6 +69,7 @@ struct OnboardingView: View {
                 .padding(.bottom, 16)
         }
         .background(FormeColor.paper.ignoresSafeArea())
+        .animation(.spring(duration: 0.38, bounce: 0.05), value: page)
     }
 
     private var progress: some View {

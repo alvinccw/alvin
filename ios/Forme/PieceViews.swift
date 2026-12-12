@@ -174,7 +174,7 @@ struct LookBody: View {
                     .font(FormeFont.sans(14))
                     .foregroundStyle(FormeColor.muted)
                 if savedCopy {
-                    Text("Prices from \(bundle.createdAt.formatted(date: .abbreviated, time: .omitted)).")
+                    Text(savedPriceLine)
                         .font(FormeFont.sans(13))
                         .foregroundStyle(FormeColor.muted)
                 }
@@ -265,6 +265,14 @@ struct LookBody: View {
         }
         return "Within the \(money) budget."
     }
+
+    private var savedPriceLine: String {
+        let date = bundle.createdAt.formatted(date: .abbreviated, time: .omitted)
+        if language.hasPrefix("zh-Hans") { return "价格取自 \(date)。" }
+        if language.hasPrefix("zh") { return "價錢取自 \(date)。" }
+        if language.hasPrefix("ja") { return "\(date) 時点の値段です。" }
+        return "Prices from \(date)."
+    }
 }
 
 struct PieceCard: View {
@@ -303,9 +311,16 @@ struct PieceCard: View {
                             .foregroundStyle(FormeColor.sale)
                     }
                 }
-                Text(offer.brand + (offer.lowStock ? " · \(L10n.text("Only a few left", language))" : " · \(L10n.text("In stock", language))"))
+                Text(offer.brand)
                     .font(FormeFont.sans(13))
+                    .foregroundStyle(FormeColor.muted)
+                Text(offer.lowStock ? L10n.text("Only a few left", language) : L10n.text("In stock", language))
+                    .font(FormeFont.sans(12, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(offer.lowStock ? FormeColor.accent.opacity(0.12) : FormeColor.chip)
                     .foregroundStyle(offer.lowStock ? FormeColor.accent : FormeColor.muted)
+                    .clipShape(Capsule())
                 HStack(spacing: 8) {
                     Button(action: buy) {
                         Text(L10n.text("Buy", language))
@@ -334,8 +349,9 @@ struct PieceCard: View {
 
     private var meta: String {
         let color = offer.colorName.trimmingCharacters(in: .whitespaces)
-        if color.isEmpty { return "Size \(offer.sizeLabel)" }
-        return "\(color.capitalized) · \(offer.sizeLabel)"
+        let size = "\(L10n.text("Size", language)) \(offer.sizeLabel)"
+        if color.isEmpty { return size }
+        return "\(color.capitalized) · \(size)"
     }
 
     @ViewBuilder

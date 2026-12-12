@@ -11,7 +11,7 @@ struct SavedView: View {
                 if model.saved.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(L10n.text("Saved", model.languageCode))
-                            .font(FormeFont.display(36))
+                            .font(FormeFont.display(40))
                         Text(L10n.text("Outfits you keep show up here, with the price they had when you saved them.", model.languageCode))
                             .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
@@ -23,7 +23,7 @@ struct SavedView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(L10n.text("Saved", model.languageCode))
-                                .font(FormeFont.display(36))
+                                .font(FormeFont.display(40))
                                 .padding(.bottom, 6)
                             ForEach(model.saved) { bundle in
                                 Button {

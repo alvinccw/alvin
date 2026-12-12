@@ -15,18 +15,32 @@ struct HuntView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(L10n.text("Hunt", model.languageCode))
-                        .font(FormeFont.display(36))
+                        .font(FormeFont.display(40))
                     Text(L10n.text("One piece, in your size, in stock. Sorted by the same choice as Today.", model.languageCode))
-                        .font(FormeFont.sans(15))
+                        .font(FormeFont.sans(16))
                         .foregroundStyle(FormeColor.muted)
-                    TextField(L10n.text("Oxford shirt, wide pants, linen", model.languageCode), text: $query)
-                        .font(FormeFont.sans(17))
-                        .padding(14)
-                        .background(FormeColor.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
-                        .submitLabel(.search)
-                        .onSubmit { Task { await search() } }
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(FormeColor.muted)
+                        TextField(L10n.text("Oxford shirt, wide pants, linen", model.languageCode), text: $query)
+                            .font(FormeFont.sans(17))
+                            .submitLabel(.search)
+                            .onSubmit { Task { await search() } }
+                        if !query.isEmpty {
+                            Button {
+                                query = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(FormeColor.muted)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.text("Clear", model.languageCode))
+                        }
+                    }
+                    .padding(14)
+                    .background(FormeColor.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(GarmentSlot.allCases) { item in
@@ -47,8 +61,11 @@ struct HuntView: View {
                     }
                     if didSearch && results.isEmpty && !model.isHunting {
                         Text(L10n.text("Nothing in your size came back in stock for that search.", model.languageCode))
-                            .font(FormeFont.sans(15))
+                            .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .formeCard()
                     }
                     ForEach(results) { offer in
                         PieceCard(offer: offer, slotTitle: L10n.text(offer.slot.title, model.languageCode), allowsSwap: false, language: model.languageCode, swap: {}, buy: {
@@ -60,6 +77,7 @@ struct HuntView: View {
             }
             .background(FormeColor.paper)
             .scrollDismissesKeyboard(.interactively)
+            .formeKeyboardDone(model.languageCode)
         }
     }
 
