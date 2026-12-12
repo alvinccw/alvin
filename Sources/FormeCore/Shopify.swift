@@ -8,6 +8,10 @@ struct ShopifyClient: Sendable {
         ("www.kotn.com", "Kotn"),
         ("www.girlfriend.com", "Girlfriend"),
         ("www.taylorstitch.com", "Taylor Stitch"),
+        ("www.outdoorvoices.com", "Outdoor Voices"),
+        ("www.cotopaxi.com", "Cotopaxi"),
+        ("www.ableclothing.com", "Able"),
+        ("www.pangaia.com", "Pangaia"),
     ]
 
     func offers(

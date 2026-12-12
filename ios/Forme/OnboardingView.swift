@@ -20,8 +20,9 @@ struct OnboardingView: View {
     @State private var avoided: [ColorFamily] = []
     @State private var occasions: [Occasion] = [.everyday]
     @State private var climate: Climate = .mild
-    @State private var marketID = "sg"
-    @State private var budget = Markets.market(id: "sg").defaultBudget
+    @State private var language = LanguageChoice.preferred()
+    @State private var marketID = LanguageChoice.suggestedMarket()
+    @State private var budget = Markets.market(id: LanguageChoice.suggestedMarket()).defaultBudget
     @State private var knownTop = ""
     @State private var knowsWaist = false
     @State private var waist = 32
@@ -41,7 +42,7 @@ struct OnboardingView: View {
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Back")
+                    .accessibilityLabel(t("Back"))
                     Spacer()
                     Text("\(page + 1) of \(lastPage + 1)")
                         .font(FormeFont.sans(13, weight: .semibold))
@@ -57,7 +58,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
-            PrimaryButton(title: page == lastPage ? "Find my outfit" : (page == 0 ? "Start" : "Continue"), action: advance)
+            PrimaryButton(title: page == lastPage ? t("Find my outfit") : (page == 0 ? t("Start") : t("Continue")), action: advance)
                 .disabled(!canContinue)
                 .opacity(canContinue ? 1 : 0.45)
                 .padding(.horizontal, 22)
@@ -102,28 +103,32 @@ struct OnboardingView: View {
             Text("Forme")
                 .font(FormeFont.display(64))
                 .padding(.top, 48)
-            Text("A stylist for people who don't want to shop.")
+            Text(t("A stylist for people who don't want to shop."))
                 .font(FormeFont.display(28))
-            Text("Tell it your size and what you actually wear. It brings back a full outfit that is in stock, in that size, at the lowest price it can verify.")
+            Text(t("Tell it your size and what you actually wear. It brings back a full outfit that is in stock, in that size, at the lowest price it can verify."))
                 .font(FormeFont.sans(17))
                 .foregroundStyle(FormeColor.muted)
+            SectionLabel(text: t("Language"))
+            ChoiceGrid(items: Array(LanguageChoice.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0.rawValue == language }) { item in
+                language = item.rawValue
+            }
         }
     }
 
     private var who: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Who is this for?")
+            Text(t("Who is this for?"))
                 .font(FormeFont.display(34))
-            FieldBlock(title: "Name, if you want", text: $name, prompt: "Optional")
-            SectionLabel(text: "Clothes")
-            ChoiceGrid(items: Array(Department.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
+            FieldBlock(title: t("Name, if you want"), text: $name, prompt: t("Optional"))
+            SectionLabel(text: t("Clothes"))
+            ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
                 department = item
                 if !shoeFitTouched {
                     shoeFit = item == .womens ? .womens : .mens
                 }
             }
-            SectionLabel(text: "The shoe size you type is")
-            ChoiceGrid(items: Array(ShoeFit.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { item in
+            SectionLabel(text: t("The shoe size you type is"))
+            ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { item in
                 shoeFit = item
                 shoeFitTouched = true
             }
@@ -133,9 +138,9 @@ struct OnboardingView: View {
 
     private var measurements: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("How you're built")
+            Text(t("How you're built"))
                 .font(FormeFont.display(34))
-            Text("Used the way a shop size chart is. You can replace the estimate with a size you already know.")
+            Text(t("Used the way a shop size chart is. You can replace the estimate with a size you already know."))
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
             Picker("Units", selection: $metric) {
@@ -143,20 +148,20 @@ struct OnboardingView: View {
                 Text("ft, lb").tag(false)
             }
             .pickerStyle(.segmented)
-            StepperRow(title: "Height", value: heightText, minus: { nudgeHeight(-1) }, plus: { nudgeHeight(1) })
-            StepperRow(title: "Weight", value: weightText, minus: { nudgeWeight(-1) }, plus: { nudgeWeight(1) })
-            StepperRow(title: "Shoe", value: shoeText, minus: { nudgeShoe(-1) }, plus: { nudgeShoe(1) })
+            StepperRow(title: t("Height"), value: heightText, minus: { nudgeHeight(-1) }, plus: { nudgeHeight(1) })
+            StepperRow(title: t("Weight"), value: weightText, minus: { nudgeWeight(-1) }, plus: { nudgeWeight(1) })
+            StepperRow(title: t("Shoe"), value: shoeText, minus: { nudgeShoe(-1) }, plus: { nudgeShoe(1) })
             ChoiceGrid(items: Array(ShoeSystem.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == shoeSystem }) { item in
                 shoeSystem = item
                 shoeSize = min(max(shoeSize, item.range.lowerBound), item.range.upperBound)
             }
-            FieldBlock(title: "Top size you already wear", text: $knownTop, prompt: "Leave blank to estimate")
+            FieldBlock(title: t("Top size you already wear"), text: $knownTop, prompt: t("Leave blank to estimate"))
             Toggle(isOn: $knowsWaist) {
-                Text("I know my waist").font(FormeFont.sans(16))
+                Text(t("I know my waist")).font(FormeFont.sans(16))
             }
             .tint(FormeColor.accent)
             if knowsWaist {
-                StepperRow(title: "Waist", value: "\(waist) in", minus: { waist = max(22, waist - 1) }, plus: { waist = min(48, waist + 1) })
+                StepperRow(title: t("Waist"), value: "\(waist) in", minus: { waist = max(22, waist - 1) }, plus: { waist = min(48, waist + 1) })
             }
         }
         .padding(.top, 8)
@@ -164,15 +169,15 @@ struct OnboardingView: View {
 
     private var taste: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Fit and style")
+            Text(t("Fit and style"))
                 .font(FormeFont.display(34))
-            Text("The first style you pick leads. Pick up to three.")
+            Text(t("The first style you pick leads. Pick up to three."))
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
-            SectionLabel(text: "Fit")
-            ChoiceGrid(items: Array(FitPreference.allCases), title: { $0.title }, detail: { $0.detail }, isSelected: { $0 == fit }) { fit = $0 }
-            SectionLabel(text: "Style")
-            ChoiceGrid(items: Array(StyleID.allCases), title: { $0.title }, detail: { $0.detail }, isSelected: { styles.contains($0) }) { item in
+            SectionLabel(text: t("Fit"))
+            ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { t($0.detail) }, isSelected: { $0 == fit }) { fit = $0 }
+            SectionLabel(text: t("Style"))
+            ChoiceGrid(items: Array(StyleID.allCases), title: { t($0.title) }, detail: { t($0.detail) }, isSelected: { styles.contains($0) }) { item in
                 if let index = styles.firstIndex(of: item) {
                     if styles.count > 1 { styles.remove(at: index) }
                 } else if styles.count < 3 {
@@ -185,40 +190,40 @@ struct OnboardingView: View {
 
     private var colors: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Color")
+            Text(t("Color"))
                 .font(FormeFont.display(34))
-            Text("Love is optional. Avoid is honored, except we always keep a neutral so an outfit can still exist.")
+            Text(t("Love is optional. Avoid is honored, except we always keep a neutral so an outfit can still exist."))
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
-            SectionLabel(text: "Colors you like")
-            ChoiceGrid(items: Array(ColorFamily.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { loved.contains($0) }) { toggle(&loved, $0, &avoided) }
-            SectionLabel(text: "Colors you won't wear")
-            ChoiceGrid(items: Array(ColorFamily.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { avoided.contains($0) }) { toggle(&avoided, $0, &loved) }
+            SectionLabel(text: t("Colors you like"))
+            ChoiceGrid(items: Array(ColorFamily.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { loved.contains($0) }) { toggle(&loved, $0, &avoided) }
+            SectionLabel(text: t("Colors you won't wear"))
+            ChoiceGrid(items: Array(ColorFamily.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { avoided.contains($0) }) { toggle(&avoided, $0, &loved) }
         }
         .padding(.top, 8)
     }
 
     private var life: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Where and what for")
+            Text(t("Where and what for"))
                 .font(FormeFont.display(34))
-            SectionLabel(text: "You get dressed for")
-            ChoiceGrid(items: Array(Occasion.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { occasions.contains($0) }) { item in
+            SectionLabel(text: t("You get dressed for"))
+            ChoiceGrid(items: Array(Occasion.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { occasions.contains($0) }) { item in
                 if let index = occasions.firstIndex(of: item) {
                     if occasions.count > 1 { occasions.remove(at: index) }
                 } else {
                     occasions.append(item)
                 }
             }
-            SectionLabel(text: "Weather")
-            ChoiceGrid(items: Array(Climate.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == climate }) { climate = $0 }
-            SectionLabel(text: "Shop in")
-            ChoiceGrid(items: Markets.all, title: { $0.name }, detail: { $0.id == marketID ? $0.detail : nil }, isSelected: { $0.id == marketID }) { item in
+            SectionLabel(text: t("Weather"))
+            ChoiceGrid(items: Array(Climate.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == climate }) { climate = $0 }
+            SectionLabel(text: t("Shop in"))
+            ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: language)) · \(Format.symbol(for: $0.currency))" }, detail: { $0.id == marketID ? t($0.detail) : nil }, isSelected: { $0.id == marketID }) { item in
                 budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
             }
             StepperRow(
-                title: "Budget for one outfit",
+                title: t("Budget for one outfit"),
                 value: Format.money(budget, Markets.market(id: marketID).currency),
                 minus: { nudgeBudget(-1) },
                 plus: { nudgeBudget(1) }
@@ -266,8 +271,13 @@ struct OnboardingView: View {
             climate: climate,
             marketID: marketID,
             knownTopSize: top.isEmpty ? nil : top,
-            knownWaistInch: knowsWaist ? waist : nil
+            knownWaistInch: knowsWaist ? waist : nil,
+            languageCode: language
         )
+    }
+
+    private func t(_ english: String) -> String {
+        L10n.text(english, language)
     }
 
     private var draftSize: String {

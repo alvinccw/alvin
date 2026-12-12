@@ -87,6 +87,36 @@ enum Composer {
         return picks
     }
 
+    /// Several full outfits from the same stock, each using different products.
+    static func composeMany(
+        slotOffers: [GarmentSlot: [Offer]],
+        plan: LookPlan,
+        objective: HuntObjective,
+        currency: String,
+        budget: Double,
+        excluding: Set<String>,
+        limit: Int = 3
+    ) -> [[SlotPick]] {
+        var sets: [[SlotPick]] = []
+        var used = excluding
+        for _ in 0..<limit {
+            let picks = compose(
+                slotOffers: slotOffers,
+                plan: plan,
+                objective: objective,
+                currency: currency,
+                budget: budget,
+                excluding: used
+            )
+            let ids = Set(picks.map(\.chosen.productID))
+            if ids.isEmpty { break }
+            if sets.contains(where: { Set($0.map(\.chosen.productID)) == ids }) { break }
+            sets.append(picks)
+            used.formUnion(ids)
+        }
+        return sets
+    }
+
     /// A date look asks for a dress first. When that search is empty, the top and bottom
     /// that were loaded as a fallback have to become the slots that get composed.
     static func activeSlots(plan: LookPlan, slotOffers: [GarmentSlot: [Offer]]) -> [SlotSpec] {

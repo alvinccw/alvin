@@ -7,6 +7,9 @@ import FormeCore
 final class AppModel {
     var profile: ShopperProfile?
     var bundle: OutfitBundle?
+    var sets: [OutfitBundle]
+    var setIndex: Int
+    var languageCode: String
     var saved: [OutfitBundle]
     var occasion: Occasion
     var objective: HuntObjective
@@ -23,12 +26,16 @@ final class AppModel {
             profile = previewProfile
             saved = []
             occasion = previewProfile.occasions.first ?? .everyday
+            languageCode = previewProfile.languageCode ?? LanguageChoice.preferred()
         } else {
             let stored = FormeStore.loadProfile()
             profile = stored
             saved = FormeStore.loadLooks()
             occasion = stored?.occasions.first ?? .everyday
+            languageCode = stored?.languageCode ?? LanguageChoice.preferred()
         }
+        sets = []
+        setIndex = 0
         objective = .bestMatch
         isWorking = false
         isHunting = false
@@ -36,11 +43,29 @@ final class AppModel {
     }
 
     func finishOnboarding(_ profile: ShopperProfile) {
+        var profile = profile
+        if profile.languageCode == nil { profile.languageCode = languageCode }
+        languageCode = profile.languageCode ?? languageCode
         self.profile = profile
         FormeStore.save(profile: profile)
         occasion = profile.occasions.first ?? .everyday
         seed = 0
         Task { await dress(excluding: []) }
+    }
+
+    func setLanguage(_ code: String) {
+        languageCode = code
+        guard var profile else { return }
+        profile.languageCode = code
+        self.profile = profile
+        FormeStore.save(profile: profile)
+        Task { await dress(excluding: []) }
+    }
+
+    func selectSet(_ index: Int) {
+        guard sets.indices.contains(index) else { return }
+        setIndex = index
+        bundle = sets[index]
     }
 
     func updateProfile(_ profile: ShopperProfile) {
@@ -73,7 +98,7 @@ final class AppModel {
         dressGeneration += 1
         let token = dressGeneration
         isWorking = true
-        statusLine = "Checking what's in stock in your size."
+        statusLine = L10n.text("Checking what's in stock in your size.", languageCode)
         let occasion = self.occasion
         let objective = self.objective
         let seed = self.seed
@@ -91,13 +116,18 @@ final class AppModel {
             statusLine = ""
             return
         }
-        bundle = result
+        sets = result
+        setIndex = 0
+        bundle = result.first
         isWorking = false
         statusLine = ""
     }
 
     func swap(slot: GarmentSlot, offerID: String) {
         bundle = bundle?.replacing(offerID: offerID, in: slot)
+        if sets.indices.contains(setIndex), let bundle {
+            sets[setIndex] = bundle
+        }
     }
 
     func saveCurrent() {

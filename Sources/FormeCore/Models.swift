@@ -157,6 +157,13 @@ public enum ColorFamily: String, Codable, CaseIterable, Sendable, Hashable, Iden
         if text.isEmpty { return nil }
         let rules: [(String, ColorFamily)] = [
             ("off white", .white), ("off-white", .white),
+            ("藏青", .navy), ("深藍", .navy), ("海军", .navy), ("海軍", .navy),
+            ("米白", .white), ("米色", .beige), ("膚色", .beige), ("肤色", .beige),
+            ("卡其", .beige), ("棕色", .brown), ("啡色", .brown), ("咖啡色", .brown),
+            ("黑色", .black), ("白色", .white), ("灰色", .gray),
+            ("藍色", .blue), ("蓝色", .blue), ("綠色", .green), ("绿色", .green),
+            ("紅色", .red), ("红色", .red), ("粉色", .pink), ("黃色", .yellow), ("黄色", .yellow),
+            ("紫色", .purple), ("橙色", .orange), ("橘色", .orange),
             ("navy", .navy), ("black", .black), ("ivory", .white),
             ("cream", .beige), ("beige", .beige), ("khaki", .beige),
             ("camel", .brown), ("brown", .brown),
@@ -224,6 +231,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
     public var marketID: String
     public var knownTopSize: String?
     public var knownWaistInch: Int?
+    /// App language: en, zh-Hant, zh-Hans, or ja. Nil keeps the phone language.
+    public var languageCode: String?
 
     public init(
         name: String = "",
@@ -242,7 +251,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         climate: Climate = .mild,
         marketID: String,
         knownTopSize: String? = nil,
-        knownWaistInch: Int? = nil
+        knownWaistInch: Int? = nil,
+        languageCode: String? = nil
     ) {
         self.name = name
         self.department = department
@@ -261,6 +271,7 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         self.marketID = marketID
         self.knownTopSize = knownTopSize
         self.knownWaistInch = knownWaistInch
+        self.languageCode = languageCode
     }
 
     public static let sample = ShopperProfile(

@@ -10,13 +10,13 @@ struct RootView: View {
             } else {
                 TabView {
                     TodayView(model: model)
-                        .tabItem { Label("Today", systemImage: "sun.max") }
+                        .tabItem { Label(L10n.text("Today", model.languageCode), systemImage: "sun.max") }
                     HuntView(model: model)
-                        .tabItem { Label("Hunt", systemImage: "tag") }
+                        .tabItem { Label(L10n.text("Hunt", model.languageCode), systemImage: "tag") }
                     SavedView(model: model)
-                        .tabItem { Label("Saved", systemImage: "bookmark") }
+                        .tabItem { Label(L10n.text("Saved", model.languageCode), systemImage: "bookmark") }
                     YouView(model: model)
-                        .tabItem { Label("You", systemImage: "person") }
+                        .tabItem { Label(L10n.text("You", model.languageCode), systemImage: "person") }
                 }
             }
         }

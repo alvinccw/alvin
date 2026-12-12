@@ -1,10 +1,85 @@
 import SwiftUI
 import FormeCore
 
+struct LookBoard: View {
+    var pieces: [SlotPick]
+    var language: String
+
+    private var worn: [SlotPick] {
+        let order: [GarmentSlot] = [.outerwear, .dress, .top, .bottom, .shoes, .accessory]
+        return order.compactMap { slot in pieces.first { $0.slot == slot } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("How this set looks", language))
+                .font(FormeFont.sans(13, weight: .semibold))
+                .foregroundStyle(FormeColor.muted)
+                .textCase(.uppercase)
+                .tracking(0.5)
+            VStack(spacing: -18) {
+                ForEach(worn) { pick in
+                    piece(pick)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+        .padding(16)
+        .formeCard()
+    }
+
+    private func piece(_ pick: SlotPick) -> some View {
+        VStack(spacing: 6) {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            Group {
+                if let url = pick.chosen.imageURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        default:
+                            FormeColor.chip
+                        }
+                    }
+                } else {
+                    FormeColor.chip
+                }
+            }
+            .frame(width: width(pick.slot), height: height(pick.slot))
+            .clipShape(shape)
+            .overlay(shape.stroke(FormeColor.paper, lineWidth: 3))
+            Text(L10n.text(pick.slot.title, language))
+                .font(FormeFont.sans(12, weight: .semibold))
+                .foregroundStyle(FormeColor.muted)
+        }
+    }
+
+    private func width(_ slot: GarmentSlot) -> CGFloat {
+        switch slot {
+        case .dress: 168
+        case .top, .outerwear, .bottom: 150
+        case .shoes: 120
+        case .accessory: 88
+        }
+    }
+
+    private func height(_ slot: GarmentSlot) -> CGFloat {
+        switch slot {
+        case .dress: 210
+        case .outerwear, .top: 140
+        case .bottom: 150
+        case .shoes: 80
+        case .accessory: 80
+        }
+    }
+}
+
 struct LookBody: View {
     var bundle: OutfitBundle
     var allowsSwap: Bool
     var savedCopy: Bool
+    var language: String = "en"
     var onSwap: (GarmentSlot) -> Void
 
     @Environment(\.openURL) private var openURL
@@ -12,6 +87,7 @@ struct LookBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
+                LookBoard(pieces: bundle.pieces, language: language)
                 Text(bundle.summary)
                     .font(FormeFont.sans(15))
                     .foregroundStyle(FormeColor.muted)
@@ -20,7 +96,7 @@ struct LookBody: View {
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 if bundle.savings > 0.5 {
-                    Text("\(Format.money(bundle.savings, bundle.currency)) off the full price.")
+                    Text("\(Format.money(bundle.savings, bundle.currency)) \(L10n.text("off the full price.", language))")
                         .font(FormeFont.sans(15, weight: .semibold))
                         .foregroundStyle(FormeColor.sale)
                 }
@@ -47,7 +123,7 @@ struct LookBody: View {
             }
 
             ForEach(bundle.pieces) { pick in
-                PieceCard(offer: pick.chosen, slotTitle: pick.slot.title, allowsSwap: allowsSwap && !pick.alternates.isEmpty) {
+                PieceCard(offer: pick.chosen, slotTitle: L10n.text(pick.slot.title, language), allowsSwap: allowsSwap && !pick.alternates.isEmpty, language: language) {
                     onSwap(pick.slot)
                 } buy: {
                     openURL(pick.chosen.productURL)
@@ -56,7 +132,7 @@ struct LookBody: View {
 
             if !bundle.fitNotes.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Why this fit")
+                    SectionLabel(text: L10n.text("Why this fit", language))
                     ForEach(bundle.fitNotes, id: \.self) { note in
                         Text(note).font(FormeFont.sans(15))
                     }
@@ -68,8 +144,8 @@ struct LookBody: View {
 
             if !bundle.compareLinks.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(text: "Cheaper somewhere else?")
-                    Text("These open a search for the same kind of clothes. A price is counted above only when your size is in stock.")
+                    SectionLabel(text: L10n.text("Cheaper somewhere else?", language))
+                    Text(L10n.text("These open a search for the same kind of clothes. A price is counted above only when your size is in stock.", language))
                         .font(FormeFont.sans(14))
                         .foregroundStyle(FormeColor.muted)
                     ForEach(bundle.compareLinks) { link in
@@ -94,11 +170,33 @@ struct LookBody: View {
     }
 
     private var budgetLine: String {
+        let money = Format.money(bundle.budget, bundle.currency)
+        if language.hasPrefix("zh-Hans") {
+            if bundle.overBudget {
+                let over = Format.money(bundle.total - bundle.budget, bundle.currency)
+                return "超出 \(money) 预算 \(over)。"
+            }
+            return "在 \(money) 预算以内。"
+        }
+        if language.hasPrefix("zh") {
+            if bundle.overBudget {
+                let over = Format.money(bundle.total - bundle.budget, bundle.currency)
+                return "超出 \(money) 預算 \(over)。"
+            }
+            return "在 \(money) 預算以內。"
+        }
+        if language.hasPrefix("ja") {
+            if bundle.overBudget {
+                let over = Format.money(bundle.total - bundle.budget, bundle.currency)
+                return "\(money) の予算を \(over) 超えています。"
+            }
+            return "\(money) の予算内です。"
+        }
         if bundle.overBudget {
             let over = Format.money(bundle.total - bundle.budget, bundle.currency)
-            return "\(over) over the \(Format.money(bundle.budget, bundle.currency)) budget."
+            return "\(over) over the \(money) budget."
         }
-        return "Within the \(Format.money(bundle.budget, bundle.currency)) budget."
+        return "Within the \(money) budget."
     }
 }
 
@@ -106,6 +204,7 @@ struct PieceCard: View {
     var offer: Offer
     var slotTitle: String
     var allowsSwap: Bool
+    var language: String = "en"
     var swap: () -> Void
     var buy: () -> Void
 
@@ -137,12 +236,12 @@ struct PieceCard: View {
                             .foregroundStyle(FormeColor.sale)
                     }
                 }
-                Text(offer.brand + (offer.lowStock ? " · Only a few left" : " · In stock"))
+                Text(offer.brand + (offer.lowStock ? " · \(L10n.text("Only a few left", language))" : " · \(L10n.text("In stock", language))"))
                     .font(FormeFont.sans(13))
                     .foregroundStyle(offer.lowStock ? FormeColor.accent : FormeColor.muted)
                 HStack(spacing: 8) {
                     Button(action: buy) {
-                        Text("Buy")
+                        Text(L10n.text("Buy", language))
                             .font(FormeFont.sans(15, weight: .semibold))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
@@ -153,7 +252,7 @@ struct PieceCard: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Buy \(offer.title), size \(offer.sizeLabel), \(Format.money(offer.price, offer.currency))")
                     if allowsSwap {
-                        Button("Swap", action: swap)
+                        Button(L10n.text("Swap", language), action: swap)
                             .font(FormeFont.sans(15, weight: .semibold))
                             .buttonStyle(.plain)
                             .foregroundStyle(FormeColor.accent)

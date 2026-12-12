@@ -355,6 +355,63 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(swapped.pieces[0].chosen.id, "b")
         XCTAssertEqual(swapped.pieces[0].alternates.first?.id, "a")
     }
+
+    func testMoneyUsesTheCountrySymbol() {
+        XCTAssertEqual(Format.money(900, "HKD"), "HK$900")
+        XCTAssertEqual(Format.money(180, "SGD"), "S$180")
+        XCTAssertEqual(Format.money(15000, "JPY"), "¥15,000")
+        XCTAssertEqual(Format.money(16, "USD"), "US$16")
+    }
+
+    func testHongKongSearchWordsAreTraditionalChinese() {
+        XCTAssertEqual(Queries.localized("oxford shirt", language: "zh-Hant"), "牛津襯衫")
+        XCTAssertEqual(Queries.localized("jeans", language: "zh_HK"), "牛仔褲")
+        XCTAssertEqual(ColorFamily.detect("09 黑色"), .black)
+        XCTAssertEqual(ColorFamily.detect("60 淺藍色"), .blue)
+        XCTAssertEqual(Markets.displayName(Markets.market(id: "hk"), language: "zh-Hant"), "香港")
+    }
+
+    func testHongKongCatalogKeepsTheInStockSize() {
+        let listings = HongKongParser.listings(from: Data(hongKongSearchJSON.utf8))
+        XCTAssertEqual(listings.count, 1)
+        XCTAssertEqual(listings[0].productCode, "u0000000055637")
+        XCTAssertEqual(listings[0].price, 149)
+        let offers = HongKongParser.offers(
+            detail: Data(hongKongDetailJSON.utf8),
+            product: listings[0],
+            language: "zh_HK",
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .cm,
+            department: .mens
+        )
+        XCTAssertEqual(offers.count, 1)
+        XCTAssertEqual(offers[0].sizeLabel, "M")
+        XCTAssertEqual(offers[0].currency, "HKD")
+        XCTAssertEqual(offers[0].price, 149)
+        XCTAssertEqual(offers[0].colorFamily, .black)
+        XCTAssertTrue(offers[0].productURL.absoluteString.contains("pid=u0000000055637"))
+    }
+
+    func testSeveralSetsUseDifferentProducts() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let sets = Composer.composeMany(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 40),
+                    sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 30),
+                    sampleOffer(id: "c", title: "Oxford shirt", color: .black, price: 25),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertGreaterThanOrEqual(sets.count, 2)
+        XCTAssertNotEqual(sets[0][0].chosen.id, sets[1][0].chosen.id)
+    }
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {
@@ -415,6 +472,18 @@ private let detailJSON = """
 
 private let stockJSON = """
 {"status":"ok","result":{"1":{"statusCode":"IN_STOCK"},"2":{"statusCode":"IN_STOCK"},"3":{"statusCode":"STOCK_OUT"}}}
+"""
+
+private let hongKongSearchJSON = """
+{"success":true,"resp":[{"productList":[{"productCode":"u0000000055637","name":"牛津襯衫","sex":"男裝","sex4enGB":"MEN","minPrice":149,"originPrice":199,"mainPic":"/hmall/test/u0000000055637/main/first/561/1.jpg","score":4.6,"stock":"Y"}],"productSum":1}]}
+"""
+
+private let hongKongDetailJSON = """
+{"success":true,"resp":[{"spuInfo":{"rows":[
+{"productId":"sku-s","enabledFlag":"Y","sizeText":"S","style":"白色","price":149,"varyPrice":149},
+{"productId":"sku-m","enabledFlag":"Y","sizeText":"M","style":"黑色","price":149,"varyPrice":149},
+{"productId":"sku-l","enabledFlag":"Y","sizeText":"L","style":"黑色","price":149,"varyPrice":149}
+]},"stockInfo":{"skuStocks":{"sku-s":0,"sku-m":4,"sku-l":2}}}]}
 """
 
 private let shopifyJSON = """

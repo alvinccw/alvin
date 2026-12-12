@@ -1,0 +1,199 @@
+import Foundation
+
+struct HKProduct: Sendable {
+    var productCode: String
+    var name: String
+    var sex: String
+    var sexEnglish: String
+    var gender: String
+    var price: Double
+    var originPrice: Double?
+    var imagePath: String?
+    var rating: Double?
+    var inStock: Bool
+}
+
+struct HongKongClient: Sendable {
+    var http: HTTPClient
+
+    func listing(query: String, language: String) async -> (items: [HKProduct], reached: Bool) {
+        guard let url = URL(string: "https://d.uniqlo.com.hk/h/search/products/by-description") else {
+            return ([], false)
+        }
+        var request = FormeHTTP.request(url: url, clientID: nil, timeout: 12)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(language, forHTTPHeaderField: "langcode")
+        request.setValue("https://m.uniqlo.com.hk", forHTTPHeaderField: "Origin")
+        let body: [String: Any] = [
+            "description": query,
+            "rank": "overall",
+            "belongTo": "h5",
+            "pageInfo": ["page": 1, "pageSize": 8],
+            "specialFlag": "Y",
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let data = try await http.data(request)
+            return (HongKongParser.listings(from: data), true)
+        } catch {
+            return ([], false)
+        }
+    }
+
+    func offers(
+        product: HKProduct,
+        language: String,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) async -> [Offer] {
+        guard let url = URL(string: "https://d.uniqlo.com.hk/h/product/detail") else { return [] }
+        var request = FormeHTTP.request(url: url, clientID: nil, timeout: 12)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(language, forHTTPHeaderField: "langcode")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["productCode": product.productCode])
+        do {
+            let data = try await http.data(request)
+            return HongKongParser.offers(
+                detail: data,
+                product: product,
+                language: language,
+                slot: slot,
+                size: size,
+                shoeLabels: shoeLabels,
+                department: department
+            )
+        } catch {
+            return []
+        }
+    }
+}
+
+enum HongKongParser {
+    static func listings(from data: Data) -> [HKProduct] {
+        guard let root = jsonObject(data),
+              (root["success"] as? Bool) != false,
+              let resp = (root["resp"] as? [[String: Any]])?.first,
+              let list = resp["productList"] as? [[String: Any]] else { return [] }
+        return list.compactMap { item in
+            guard let code = item["productCode"] as? String, !code.isEmpty else { return nil }
+            let name = string(item["name"]) ?? string(item["productName"]) ?? ""
+            guard !name.isEmpty else { return nil }
+            let price = number(item["minPrice"]) ?? number(item["originPrice"]) ?? 0
+            let origin = number(item["originPrice"])
+            return HKProduct(
+                productCode: code,
+                name: name,
+                sex: string(item["sex"]) ?? "",
+                sexEnglish: string(item["sex4enGB"]) ?? "",
+                gender: string(item["gender"]) ?? "",
+                price: price,
+                originPrice: origin,
+                imagePath: string(item["mainPic"]),
+                rating: number(item["score"]),
+                inStock: (string(item["stock"]) ?? "Y") != "N"
+            )
+        }
+    }
+
+    static func offers(
+        detail data: Data,
+        product: HKProduct,
+        language: String,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) -> [Offer] {
+        guard accepts(sex: product.sex, english: product.sexEnglish, gender: product.gender, department: department) else { return [] }
+        guard TitleGate.allows(product.name, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
+            return []
+        }
+        guard let root = jsonObject(data),
+              let item = (root["resp"] as? [[String: Any]])?.first else { return [] }
+        let rows = (item["spuInfo"] as? [String: Any])?["rows"] as? [[String: Any]] ?? []
+        let stocks = ((item["stockInfo"] as? [String: Any])?["skuStocks"] as? [String: Any]) ?? [:]
+        let pageLanguage = language == "en_GB" ? "en_GB" : "zh_HK"
+        guard let page = URL(string: "https://m.uniqlo.com.hk/\(pageLanguage)/product?pid=\(product.productCode)") else {
+            return []
+        }
+        let image = imageURL(product.imagePath)
+        var offers: [Offer] = []
+        for row in rows {
+            guard (string(row["enabledFlag"]) ?? "Y") == "Y" else { continue }
+            guard let sku = string(row["productId"]) else { continue }
+            let qty = number(stocks[sku]) ?? 0
+            guard qty > 0 else { continue }
+            let sizeName = string(row["sizeText"]) ?? string(row["size"]) ?? ""
+            guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            let price = number(row["varyPrice"]) ?? number(row["price"]) ?? product.price
+            guard price > 0 else { continue }
+            let listed = number(row["price"]) ?? product.originPrice ?? price
+            let compare = listed > price + 0.009 ? listed : nil
+            let colorName = string(row["style"]) ?? string(row["styleText"]) ?? ""
+            offers.append(Offer(
+                id: "Uniqlo|\(product.productCode)|\(sku)",
+                productID: product.productCode,
+                title: product.name,
+                brand: "Uniqlo",
+                slot: slot,
+                colorName: colorName,
+                colorFamily: ColorFamily.detect(colorName),
+                sizeLabel: sizeName,
+                price: price,
+                compareAt: compare,
+                currency: "HKD",
+                imageURL: image,
+                productURL: page,
+                lowStock: qty <= 3,
+                rating: product.rating
+            ))
+        }
+        return offers
+    }
+
+    static func accepts(sex: String, english: String, gender: String = "", department: Department) -> Bool {
+        let blob = (sex + " " + english + " " + gender).uppercased()
+        if blob.contains("KID") || blob.contains("BABY") || blob.contains("BOY") || blob.contains("GIRL")
+            || sex.contains("童") || sex.contains("嬰") || sex.contains("婴") || gender.contains("童") {
+            return false
+        }
+        let women = blob.contains("WOMEN") || sex.contains("女") || gender.contains("女")
+        let men = (blob.contains("MEN") || sex.contains("男") || gender.contains("男")) && !women
+        let unisex = blob.contains("UNISEX") || sex.contains("通用") || sex.contains("中性")
+        switch department {
+        case .all:
+            return true
+        case .mens:
+            return men || (unisex && !women)
+        case .womens:
+            return women || (unisex && !men)
+        }
+    }
+
+    private static func imageURL(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty else { return nil }
+        if path.hasPrefix("http") { return URL(string: path) }
+        let suffix = path.hasPrefix("/") ? path : "/" + path
+        return URL(string: "https://www.uniqlo.com.hk" + suffix)
+    }
+
+    private static func jsonObject(_ data: Data) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    private static func string(_ value: Any?) -> String? {
+        guard let value, !(value is NSNull) else { return nil }
+        let text = String(describing: value).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        if let number = value as? NSNumber { return number.doubleValue }
+        if let text = value as? String { return Double(text) }
+        return nil
+    }
+}

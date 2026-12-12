@@ -18,12 +18,15 @@ struct TodayView: View {
                         working
                     }
                     if let bundle = model.bundle {
-                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false) { slot in
+                        if model.sets.count > 1 {
+                            setRow
+                        }
+                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode) { slot in
                             swapping = slot
                         }
                         HStack(spacing: 12) {
                             Button(action: model.refresh) {
-                                Text("Another combination")
+                                Text(L10n.text("Another combination", model.languageCode))
                                     .font(FormeFont.sans(15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
@@ -34,7 +37,7 @@ struct TodayView: View {
                             .buttonStyle(.plain)
                             .disabled(model.isWorking)
                             Button(action: model.saveCurrent) {
-                                Text(saved ? "Saved" : "Save")
+                                Text(saved ? L10n.text("Saved", model.languageCode) : L10n.text("Save", model.languageCode))
                                     .font(FormeFont.sans(15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
@@ -45,10 +48,10 @@ struct TodayView: View {
                             .buttonStyle(.plain)
                         }
                     } else if !model.isWorking {
-                        Text("Pick what today is for. Forme will find a full outfit in your size, in stock, at the best price it can check.")
+                        Text(L10n.text("Pick what today is for. Forme will find a full outfit in your size, in stock, at the best price it can check.", model.languageCode))
                             .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
-                        PrimaryButton(title: "Find my outfit") {
+                        PrimaryButton(title: L10n.text("Find my outfit", model.languageCode)) {
                             Task { await model.dress(excluding: []) }
                         }
                     }
@@ -96,9 +99,9 @@ struct TodayView: View {
         let hour = Calendar.current.component(.hour, from: Date())
         let hello: String
         switch hour {
-        case 5..<12: hello = "Good morning"
-        case 12..<17: hello = "Good afternoon"
-        default: hello = "Good evening"
+        case 5..<12: hello = L10n.text("Good morning", model.languageCode)
+        case 12..<17: hello = L10n.text("Good afternoon", model.languageCode)
+        default: hello = L10n.text("Good evening", model.languageCode)
         }
         let name = model.profile?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? hello : "\(hello), \(name)"
@@ -111,7 +114,7 @@ struct TodayView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(ordered) { item in
-                    FormeChip(title: item.title, selected: item == model.occasion) {
+                    FormeChip(title: L10n.text(item.title, model.languageCode), selected: item == model.occasion) {
                         model.select(occasion: item)
                     }
                     .disabled(model.isWorking)
@@ -123,7 +126,7 @@ struct TodayView: View {
     private var objectiveRow: some View {
         HStack(spacing: 8) {
             ForEach(HuntObjective.allCases) { item in
-                FormeChip(title: item.title, selected: item == model.objective) {
+                FormeChip(title: L10n.text(item.title, model.languageCode), selected: item == model.objective) {
                     model.select(objective: item)
                 }
                 .disabled(model.isWorking)
@@ -131,10 +134,26 @@ struct TodayView: View {
         }
     }
 
+    private var setRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.sets.indices, id: \.self) { index in
+                    let money = Format.money(model.sets[index].total, model.sets[index].currency)
+                    FormeChip(
+                        title: "\(L10n.text("Set", model.languageCode)) \(index + 1) · \(money)",
+                        selected: index == model.setIndex
+                    ) {
+                        model.selectSet(index)
+                    }
+                }
+            }
+        }
+    }
+
     private var working: some View {
         HStack(spacing: 12) {
             ProgressView()
-            Text(model.statusLine.isEmpty ? "Checking stock." : model.statusLine)
+            Text(model.statusLine.isEmpty ? L10n.text("Checking stock.", model.languageCode) : model.statusLine)
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
         }

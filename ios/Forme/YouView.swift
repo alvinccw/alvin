@@ -11,7 +11,8 @@ struct YouView: View {
 
     init(model: AppModel) {
         self.model = model
-        let profile = model.profile ?? .sample
+        var profile = model.profile ?? .sample
+        if profile.languageCode == nil { profile.languageCode = model.languageCode }
         _draft = State(initialValue: profile)
         _knownTop = State(initialValue: profile.knownTopSize ?? "")
         _knowsWaist = State(initialValue: profile.knownWaistInch != nil)
@@ -22,8 +23,13 @@ struct YouView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("You")
+                    Text(L10n.text("You", model.languageCode))
                         .font(FormeFont.display(36))
+                    SectionLabel(text: L10n.text("Language", model.languageCode))
+                    ChoiceGrid(items: Array(LanguageChoice.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0.rawValue == model.languageCode }) { item in
+                        draft.languageCode = item.rawValue
+                        model.setLanguage(item.rawValue)
+                    }
                     Text(FitEngine.make(current).summary)
                         .font(FormeFont.sans(16))
                         .padding(16)
@@ -94,22 +100,22 @@ struct YouView: View {
                     }
                     SectionLabel(text: "Weather")
                     ChoiceGrid(items: Array(Climate.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == draft.climate }) { draft.climate = $0 }
-                    SectionLabel(text: "Shop in")
-                    ChoiceGrid(items: Markets.all, title: { $0.name }, detail: { $0.id == draft.marketID ? $0.detail : nil }, isSelected: { $0.id == draft.marketID }) { item in
+                    SectionLabel(text: L10n.text("Shop in", model.languageCode))
+                    ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: model.languageCode)) · \(Format.symbol(for: $0.currency))" }, detail: { $0.id == draft.marketID ? L10n.text($0.detail, model.languageCode) : nil }, isSelected: { $0.id == draft.marketID }) { item in
                         draft.budget = Markets.convertedBudget(draft.budget, from: draft.marketID, to: item.id)
                         draft.marketID = item.id
                     }
                     StepperRow(
-                        title: "Outfit budget",
+                        title: L10n.text("Outfit budget", model.languageCode),
                         value: Format.money(draft.budget, Markets.market(id: draft.marketID).currency),
                         minus: { nudgeBudget(-1) },
                         plus: { nudgeBudget(1) }
                     )
-                    Text(Markets.market(id: draft.marketID).detail)
+                    Text(L10n.text(Markets.market(id: draft.marketID).detail, model.languageCode))
                         .font(FormeFont.sans(14))
                         .foregroundStyle(FormeColor.muted)
 
-                    PrimaryButton(title: "Save and find an outfit") {
+                    PrimaryButton(title: L10n.text("Save and find an outfit", model.languageCode)) {
                         let profile = current
                         model.updateProfile(profile)
                         model.occasion = profile.occasions.first ?? model.occasion
