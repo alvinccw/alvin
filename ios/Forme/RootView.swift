@@ -18,6 +18,7 @@ struct RootView: View {
                     YouView(model: model)
                         .tabItem { Label(L10n.text("You", model.languageCode), systemImage: "person") }
                 }
+                .tint(FormeColor.ink)
             }
         }
         .background(FormeColor.paper)

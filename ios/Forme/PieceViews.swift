@@ -11,44 +11,34 @@ struct LookBoard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text(L10n.text("How this set looks", language))
                 .font(FormeFont.sans(13, weight: .semibold))
                 .foregroundStyle(FormeColor.muted)
                 .textCase(.uppercase)
-                .tracking(0.5)
-            VStack(spacing: -18) {
-                ForEach(worn) { pick in
-                    piece(pick)
+                .tracking(0.6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 16) {
+                    ForEach(worn) { pick in
+                        piece(pick)
+                    }
                 }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 2)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            PaletteStrip(pieces: worn, language: language)
         }
         .padding(16)
         .formeCard()
     }
 
     private func piece(_ pick: SlotPick) -> some View {
-        VStack(spacing: 6) {
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            Group {
-                if let url = pick.chosen.imageURL {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            FormeColor.chip
-                        }
-                    }
-                } else {
-                    FormeColor.chip
-                }
-            }
-            .frame(width: width(pick.slot), height: height(pick.slot))
-            .clipShape(shape)
-            .overlay(shape.stroke(FormeColor.paper, lineWidth: 3))
+        VStack(spacing: 8) {
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            productPhoto(url: pick.chosen.imageURL, title: pick.chosen.title)
+                .frame(width: width(pick.slot), height: height(pick.slot))
+                .clipShape(shape)
+                .shadow(color: FormeColor.ink.opacity(0.12), radius: 12, y: 8)
             Text(L10n.text(pick.slot.title, language))
                 .font(FormeFont.sans(12, weight: .semibold))
                 .foregroundStyle(FormeColor.muted)
@@ -57,21 +47,97 @@ struct LookBoard: View {
 
     private func width(_ slot: GarmentSlot) -> CGFloat {
         switch slot {
-        case .dress: 168
-        case .top, .outerwear, .bottom: 150
-        case .shoes: 120
+        case .dress: 148
+        case .top, .outerwear, .bottom: 128
+        case .shoes: 112
         case .accessory: 88
         }
     }
 
     private func height(_ slot: GarmentSlot) -> CGFloat {
         switch slot {
-        case .dress: 210
-        case .outerwear, .top: 140
-        case .bottom: 150
-        case .shoes: 80
-        case .accessory: 80
+        case .dress: 196
+        case .outerwear, .top, .bottom: 160
+        case .shoes, .accessory: 96
         }
+    }
+}
+
+struct PaletteStrip: View {
+    var pieces: [SlotPick]
+    var language: String
+
+    private var swatches: [(String, Color)] {
+        var seen = Set<String>()
+        var result: [(String, Color)] = []
+        for pick in pieces {
+            guard let family = pick.chosen.colorFamily else { continue }
+            if seen.insert(family.rawValue).inserted {
+                result.append((family.title, FormeSwatch.color(family)))
+            }
+        }
+        return result
+    }
+
+    var body: some View {
+        if !swatches.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.text("Colors in this set", language))
+                    .font(FormeFont.sans(12, weight: .semibold))
+                    .foregroundStyle(FormeColor.muted)
+                HStack(spacing: 12) {
+                    ForEach(swatches, id: \.0) { name, color in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 14, height: 14)
+                                .overlay(Circle().stroke(FormeColor.line, lineWidth: 1))
+                            Text(L10n.text(name, language))
+                                .font(FormeFont.sans(13))
+                                .foregroundStyle(FormeColor.ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+enum FormeSwatch {
+    static func color(_ family: ColorFamily) -> Color {
+        switch family {
+        case .black: Color(red: 0.12, green: 0.11, blue: 0.10)
+        case .white: Color(red: 0.96, green: 0.95, blue: 0.93)
+        case .gray: Color(red: 0.55, green: 0.53, blue: 0.50)
+        case .navy: Color(red: 0.12, green: 0.18, blue: 0.32)
+        case .beige: Color(red: 0.82, green: 0.74, blue: 0.62)
+        case .brown: Color(red: 0.45, green: 0.30, blue: 0.20)
+        case .blue: Color(red: 0.25, green: 0.42, blue: 0.68)
+        case .green: Color(red: 0.28, green: 0.46, blue: 0.34)
+        case .red: Color(red: 0.62, green: 0.18, blue: 0.18)
+        case .pink: Color(red: 0.84, green: 0.55, blue: 0.60)
+        case .yellow: Color(red: 0.86, green: 0.72, blue: 0.28)
+        case .purple: Color(red: 0.42, green: 0.32, blue: 0.55)
+        case .orange: Color(red: 0.80, green: 0.45, blue: 0.22)
+        }
+    }
+}
+
+@ViewBuilder
+func productPhoto(url: URL?, title: String) -> some View {
+    if let url {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFill()
+            default:
+                FormeColor.chip
+            }
+        }
+        .accessibilityLabel(title)
+    } else {
+        FormeColor.chip
+            .accessibilityLabel(title)
     }
 }
 
@@ -95,6 +161,7 @@ struct LookBody: View {
                     .font(FormeFont.display(42))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
                 if bundle.savings > 0.5 {
                     Text("\(Format.money(bundle.savings, bundle.currency)) \(L10n.text("off the full price.", language))")
                         .font(FormeFont.sans(15, weight: .semibold))
@@ -274,29 +341,16 @@ struct PieceCard: View {
     @ViewBuilder
     private var productImage: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        Group {
-            if let url = offer.imageURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        FormeColor.chip
-                    }
-                }
-            } else {
-                FormeColor.chip
-            }
-        }
+        productPhoto(url: offer.imageURL, title: offer.title)
         .frame(width: 92, height: 122)
         .clipShape(shape)
-        .accessibilityLabel(offer.title)
     }
 }
 
 struct SwapSheet: View {
     var pick: SlotPick
     var currency: String
+    var language: String
     var choose: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -304,7 +358,7 @@ struct SwapSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Other \(pick.slot.title.lowercased()) pieces in your size.")
+                    Text(L10n.text("Other pieces in your size.", language))
                         .font(FormeFont.sans(15))
                         .foregroundStyle(FormeColor.muted)
                     ForEach(pick.alternates) { offer in
@@ -312,27 +366,32 @@ struct SwapSheet: View {
                             choose(offer.id)
                             dismiss()
                         } label: {
-                            HStack {
+                            HStack(spacing: 12) {
+                                productPhoto(url: offer.imageURL, title: offer.title)
+                                    .frame(width: 64, height: 80)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(offer.title).font(FormeFont.sans(16, weight: .semibold))
+                                    Text(offer.title)
+                                        .font(FormeFont.sans(16, weight: .semibold))
+                                        .multilineTextAlignment(.leading)
                                     Text("\(offer.colorName.capitalized) · \(offer.sizeLabel) · \(offer.brand)")
                                         .font(FormeFont.sans(13))
                                         .foregroundStyle(FormeColor.muted)
                                 }
-                                Spacer()
+                                Spacer(minLength: 8)
                                 Text(Format.money(offer.price, currency))
                                     .font(FormeFont.sans(16, weight: .semibold))
                             }
-                            .padding(14)
+                            .padding(12)
                             .formeCard()
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FormePress())
                     }
                 }
                 .padding(20)
             }
             .background(FormeColor.paper)
-            .navigationTitle("Swap")
+            .navigationTitle(L10n.text("Swap", language))
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])

@@ -4,6 +4,7 @@ import FormeCore
 struct TodayView: View {
     var model: AppModel
     @State private var swapping: GarmentSlot?
+    @State private var savePulse = 0
 
     var body: some View {
         NavigationStack {
@@ -14,7 +15,9 @@ struct TodayView: View {
                         occasionRow(profile)
                     }
                     objectiveRow
-                    if model.isWorking {
+                    if model.isWorking, model.bundle == nil {
+                        searching
+                    } else if model.isWorking {
                         working
                     }
                     if let bundle = model.bundle {
@@ -24,6 +27,8 @@ struct TodayView: View {
                         LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode) { slot in
                             swapping = slot
                         }
+                        .id(bundle.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                         HStack(spacing: 12) {
                             Button(action: model.refresh) {
                                 Text(L10n.text("Another combination", model.languageCode))
@@ -34,9 +39,12 @@ struct TodayView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FormePress())
                             .disabled(model.isWorking)
-                            Button(action: model.saveCurrent) {
+                            Button {
+                                model.saveCurrent()
+                                savePulse += 1
+                            } label: {
                                 Text(saved ? L10n.text("Saved", model.languageCode) : L10n.text("Save", model.languageCode))
                                     .font(FormeFont.sans(15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
@@ -45,7 +53,8 @@ struct TodayView: View {
                                     .foregroundStyle(FormeColor.paper)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FormePress())
+                            .sensoryFeedback(.success, trigger: savePulse)
                         }
                     } else if !model.isWorking {
                         Text(L10n.text("Pick what today is for. Forme will find a full outfit in your size, in stock, at the best price it can check.", model.languageCode))
@@ -57,8 +66,10 @@ struct TodayView: View {
                     }
                 }
                 .padding(22)
+            .animation(.spring(duration: 0.45, bounce: 0.12), value: model.bundle?.id)
             }
             .background(FormeColor.paper)
+            .sensoryFeedback(.selection, trigger: model.setIndex)
             .refreshable { model.refresh() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -72,7 +83,7 @@ struct TodayView: View {
             }
             .sheet(item: $swapping) { slot in
                 if let pick = model.bundle?.pieces.first(where: { $0.slot == slot }) {
-                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD") { id in
+                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD", language: model.languageCode) { id in
                         model.swap(slot: slot, offerID: id)
                     }
                 }
@@ -139,8 +150,11 @@ struct TodayView: View {
             HStack(spacing: 8) {
                 ForEach(model.sets.indices, id: \.self) { index in
                     let money = Format.money(model.sets[index].total, model.sets[index].currency)
+                    let low = model.sets.map(\.total).min()
+                    let pricedApart = model.sets.contains { $0.total > (low ?? 0) + 0.5 }
                     FormeChip(
                         title: "\(L10n.text("Set", model.languageCode)) \(index + 1) · \(money)",
+                        detail: pricedApart && model.sets[index].total == low ? L10n.text("Lowest", model.languageCode) : nil,
                         selected: index == model.setIndex
                     ) {
                         model.selectSet(index)
@@ -148,6 +162,27 @@ struct TodayView: View {
                 }
             }
         }
+    }
+
+    private var searching: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(height: 210)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(width: 160, height: 36)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(height: 96)
+            }
+            .redacted(reason: .placeholder)
+            Text(model.statusLine.isEmpty ? L10n.text("Checking stock.", model.languageCode) : model.statusLine)
+                .font(FormeFont.sans(15))
+                .foregroundStyle(FormeColor.muted)
+        }
+        .allowsHitTesting(false)
     }
 
     private var working: some View {

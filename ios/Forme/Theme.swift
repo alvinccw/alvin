@@ -41,6 +41,15 @@ struct FormeCard: ViewModifier {
     }
 }
 
+struct FormePress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(duration: 0.22), value: configuration.isPressed)
+    }
+}
+
 extension View {
     func formeCard() -> some View { modifier(FormeCard()) }
 }
@@ -112,7 +121,7 @@ struct PrimaryButton: View {
             .foregroundStyle(FormeColor.paper)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FormePress())
         .disabled(busy)
     }
 }
@@ -145,7 +154,7 @@ struct FormeChip: View {
                     .stroke(FormeColor.line, lineWidth: selected ? 0 : 1)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FormePress())
     }
 }
 

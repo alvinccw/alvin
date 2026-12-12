@@ -46,7 +46,7 @@ struct SavedView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    Button("Delete", role: .destructive) { model.deleteSaved(bundle.id) }
+                                    Button(L10n.text("Delete", model.languageCode), role: .destructive) { model.deleteSaved(bundle.id) }
                                 }
                             }
                         }
