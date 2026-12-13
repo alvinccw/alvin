@@ -96,7 +96,7 @@ enum Ranker {
                 color += 0.5
             }
         }
-        let rating = (offer.rating ?? 4) / 5
+        let rating = min(max(offer.rating ?? 4, 0), 5) / 5
         let sale = min(offer.discountFraction * 3, 1.5)
         return Double(hits) * 1.2 + color + rating + sale
     }

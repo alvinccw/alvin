@@ -1298,6 +1298,98 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(CatalogWindow.select(items, seed: 1, count: 3) { !["a", "b", "c"].contains($0) }, ["f", "d", "e"])
         XCTAssertEqual(CatalogWindow.select(items, seed: 0, count: 3) { $0 == "f" }, ["f", "a", "b"])
     }
+
+    func testALivePriceReplacesTheSavedOne() {
+        let shirt = sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 40)
+        var sale = shirt
+        sale.price = 20
+        sale.compareAt = 40
+        sale.lowStock = true
+        let checked = Date(timeIntervalSince1970: 1_700_000_000)
+        let bundle = outfitBundle([SlotPick(slot: .top, chosen: shirt, alternates: [])], createdAt: Date(timeIntervalSince1970: 1_600_000_000))
+        let updated = FreshPrice.refresh(bundle, readings: [FreshPrice.key(shirt): .current([sale])], language: "en", now: checked)
+        XCTAssertEqual(updated.id, bundle.id)
+        XCTAssertEqual(updated.pieces.first?.chosen.price, 20)
+        XCTAssertEqual(updated.pieces.first?.chosen.compareAt, 40)
+        XCTAssertEqual(updated.total, 20)
+        XCTAssertEqual(updated.savings, 20)
+        XCTAssertTrue(updated.pieces.first?.chosen.lowStock ?? false)
+        XCTAssertEqual(updated.createdAt, checked)
+    }
+
+    func testASoldOutSizeLeavesTheOutfit() {
+        let shirt = sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 40)
+        let bundle = outfitBundle([SlotPick(slot: .top, chosen: shirt, alternates: [])])
+        let updated = FreshPrice.refresh(bundle, readings: [FreshPrice.key(shirt): .current([])], language: "en", now: Date())
+        XCTAssertTrue(updated.pieces.isEmpty)
+        XCTAssertEqual(updated.total, 0)
+        XCTAssertEqual(updated.notice, "Oxford shirt (M) is no longer in stock.")
+    }
+
+    func testAFailedStoreCheckKeepsThePrice() {
+        let shirt = sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 40)
+        let created = Date(timeIntervalSince1970: 1_600_000_000)
+        let bundle = outfitBundle([SlotPick(slot: .top, chosen: shirt, alternates: [])], createdAt: created)
+        let updated = FreshPrice.refresh(bundle, readings: [FreshPrice.key(shirt): .unchanged], language: "en", now: Date())
+        XCTAssertEqual(updated.pieces.first?.chosen.price, 40)
+        XCTAssertEqual(updated.createdAt, created)
+        XCTAssertNil(updated.notice)
+    }
+
+    func testADifferentColorDoesNotReplaceThePiece() {
+        let shirt = sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 40)
+        var white = shirt
+        white.id = "other"
+        white.colorName = "White"
+        white.colorFamily = .white
+        white.price = 10
+        let bundle = outfitBundle([SlotPick(slot: .top, chosen: shirt, alternates: [])])
+        let updated = FreshPrice.refresh(bundle, readings: [FreshPrice.key(shirt): .current([white])], language: "en", now: Date())
+        XCTAssertTrue(updated.pieces.isEmpty)
+    }
+
+    func testAPriceInAnotherCurrencyStays() {
+        let shirt = sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 40)
+        var yen = shirt
+        yen.currency = "JPY"
+        yen.price = 1990
+        let bundle = outfitBundle([SlotPick(slot: .top, chosen: shirt, alternates: [])])
+        let updated = FreshPrice.refresh(bundle, readings: [FreshPrice.key(shirt): .current([yen])], language: "en", now: Date())
+        XCTAssertEqual(updated.pieces.first?.chosen.price, 40)
+        XCTAssertEqual(updated.pieces.first?.chosen.currency, "USD")
+    }
+
+    func testAnUnreadableStorePageIsNotTreatedAsSoldOut() {
+        let size = FitEngine.make(.sample)
+        XCTAssertNil(ShopifyParser.stocked(from: Data("nope".utf8), domain: "www.allbirds.com", fallbackBrand: "Allbirds", slot: .shoes, size: size))
+        XCTAssertEqual(ShopifyParser.stocked(from: Data(shopifyProductJS.utf8), domain: "www.allbirds.com", fallbackBrand: "Allbirds", slot: .shoes, size: size)?.count, 1)
+        XCTAssertFalse(HongKongParser.answered(Data("nope".utf8)))
+        XCTAssertTrue(HongKongParser.answered(Data(hongKongDetailJSON.utf8)))
+    }
+}
+
+private func outfitBundle(_ pieces: [SlotPick], createdAt: Date = Date(timeIntervalSince1970: 1_600_000_000)) -> OutfitBundle {
+    OutfitBundle(
+        id: UUID(),
+        occasion: .everyday,
+        objective: .bestMatch,
+        pieces: pieces,
+        currency: "USD",
+        total: pieces.reduce(0) { $0 + $1.chosen.price },
+        compareAtTotal: pieces.reduce(0) { $0 + ($1.chosen.compareAt ?? $1.chosen.price) },
+        savings: 0,
+        budget: 200,
+        overBudget: false,
+        summary: "Classic",
+        fitNotes: [],
+        notice: nil,
+        missing: [],
+        sourceLine: "In stock at Uniqlo.",
+        compareLinks: [],
+        marketName: "United States",
+        shoppedMarketID: "us",
+        createdAt: createdAt
+    )
 }
 
 private func spec(_ slot: GarmentSlot) -> SlotSpec {

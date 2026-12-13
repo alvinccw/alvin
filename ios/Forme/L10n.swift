@@ -49,6 +49,18 @@ enum L10n {
         return table[bucket]?[english] ?? english
     }
 
+    static func checked(_ date: Date, _ language: String) -> String {
+        let stamp = date.formatted(
+            Date.FormatStyle(date: .abbreviated, time: .shortened)
+                .locale(locale(for: language))
+        )
+        let code = language.lowercased()
+        if code.hasPrefix("zh-hans") || code.hasPrefix("zh-cn") { return "\(stamp) 核对过价钱和库存。" }
+        if code.hasPrefix("zh") { return "\(stamp) 核對過價錢和庫存。" }
+        if code.hasPrefix("ja") { return "\(stamp) に値段と在庫を確認。" }
+        return "Prices and stock checked \(stamp)."
+    }
+
     static func shortDate(_ date: Date, _ language: String) -> String {
         date.formatted(
             Date.FormatStyle(date: .abbreviated, time: .omitted)

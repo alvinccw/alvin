@@ -68,6 +68,40 @@ struct FastRetailingClient: Sendable {
             return []
         }
     }
+
+    /// Nil when the store did not answer. An empty list means the product parsed and nothing is for sale.
+    func live(
+        store: Storefront,
+        product: ListedProduct,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) async -> [Offer]? {
+        guard let root = store.searchURL else { return nil }
+        let detailURL = root.appendingPathComponent(product.productID).appendingPathComponent("price-groups").appendingPathComponent(product.priceGroup)
+        var stockComponents = URLComponents(url: detailURL.appendingPathComponent("stock"), resolvingAgainstBaseURL: false)
+        stockComponents?.queryItems = [URLQueryItem(name: "httpFailure", value: "true")]
+        guard let stockURL = stockComponents?.url else { return nil }
+        do {
+            async let detailData = http.data(FormeHTTP.request(url: detailURL, clientID: store.clientID, timeout: 12))
+            async let stockData = http.data(FormeHTTP.request(url: stockURL, clientID: store.clientID, timeout: 12))
+            return try FastRetailingParser.offers(
+                detail: await detailData,
+                stock: await stockData,
+                store: store,
+                slot: slot,
+                size: size,
+                shoeLabels: shoeLabels,
+                department: department,
+                rating: product.rating,
+                productID: product.productID,
+                fallbackName: product.name
+            )
+        } catch {
+            return nil
+        }
+    }
 }
 
 enum FastRetailingParser {

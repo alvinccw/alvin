@@ -67,6 +67,18 @@ struct ShopifyClient: Sendable {
         }
         return (true, offers)
     }
+
+    /// Nil when the product page did not parse. An empty list means no size is for sale.
+    func live(domain: String, handle: String, brand: String, slot: GarmentSlot, size: SizeProfile) async -> [Offer]? {
+        let safe = handle.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        guard !safe.isEmpty, let page = URL(string: "https://\(domain)/products/\(safe).js") else { return nil }
+        do {
+            let data = try await http.data(FormeHTTP.request(url: page, clientID: nil, timeout: 8))
+            return ShopifyParser.stocked(from: data, domain: domain, fallbackBrand: brand, slot: slot, size: size)
+        } catch {
+            return nil
+        }
+    }
 }
 
 enum ShopifyParser {
@@ -83,6 +95,12 @@ enum ShopifyParser {
             guard !safe.isEmpty, seen.insert(safe).inserted else { return nil }
             return safe
         }
+    }
+
+    /// Nil when the page is not a product. An empty list means the page parsed and no size is for sale.
+    static func stocked(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) -> [Offer]? {
+        guard (try? JSONDecoder().decode(SHProductPage.self, from: data)) != nil else { return nil }
+        return confirmed(from: data, domain: domain, fallbackBrand: fallbackBrand, slot: slot, size: size)
     }
 
     /// `product.js` is the store's own variant list. A size is kept only when that variant is available.

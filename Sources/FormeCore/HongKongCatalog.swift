@@ -70,6 +70,38 @@ struct HongKongClient: Sendable {
             return []
         }
     }
+
+    /// Nil when the store did not answer. An empty list means the product parsed and nothing is for sale.
+    func live(
+        product: HKProduct,
+        language: String,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) async -> [Offer]? {
+        guard let url = URL(string: "https://d.uniqlo.com.hk/h/product/detail") else { return nil }
+        var request = FormeHTTP.request(url: url, clientID: nil, timeout: 12)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(language, forHTTPHeaderField: "langcode")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["productCode": product.productCode])
+        do {
+            let data = try await http.data(request)
+            guard HongKongParser.answered(data) else { return nil }
+            return HongKongParser.offers(
+                detail: data,
+                product: product,
+                language: language,
+                slot: slot,
+                size: size,
+                shoeLabels: shoeLabels,
+                department: department
+            )
+        } catch {
+            return nil
+        }
+    }
 }
 
 enum HongKongParser {
@@ -97,6 +129,11 @@ enum HongKongParser {
                 inStock: (string(item["stock"]) ?? "Y").uppercased() != "N"
             )
         }
+    }
+
+    static func answered(_ data: Data) -> Bool {
+        guard let root = jsonObject(data), (root["success"] as? Bool) != false else { return false }
+        return root["resp"] != nil
     }
 
     static func offers(

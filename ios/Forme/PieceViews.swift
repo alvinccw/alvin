@@ -153,7 +153,6 @@ private func swatch(_ offer: Offer) -> Color {
 struct LookBody<Actions: View>: View {
     var bundle: OutfitBundle
     var allowsSwap: Bool
-    var savedCopy: Bool
     var language: String = "en"
     var actions: Actions
     var onSwap: (GarmentSlot) -> Void
@@ -161,14 +160,12 @@ struct LookBody<Actions: View>: View {
     init(
         bundle: OutfitBundle,
         allowsSwap: Bool,
-        savedCopy: Bool,
         language: String = "en",
         @ViewBuilder actions: () -> Actions,
         onSwap: @escaping (GarmentSlot) -> Void
     ) {
         self.bundle = bundle
         self.allowsSwap = allowsSwap
-        self.savedCopy = savedCopy
         self.language = language
         self.actions = actions()
         self.onSwap = onSwap
@@ -205,11 +202,9 @@ struct LookBody<Actions: View>: View {
                         .font(FormeFont.sans(15))
                         .foregroundStyle(FormeColor.muted)
                 }
-                if savedCopy {
-                    Text(savedPriceLine)
-                        .font(FormeFont.sans(13))
-                        .foregroundStyle(FormeColor.muted)
-                }
+                Text(L10n.checked(bundle.createdAt, language))
+                    .font(FormeFont.sans(13))
+                    .foregroundStyle(FormeColor.muted)
             }
 
             if let notice = bundle.notice, !notice.isEmpty {
@@ -265,28 +260,18 @@ struct LookBody<Actions: View>: View {
         }
         return "Within the \(money) budget."
     }
-
-    private var savedPriceLine: String {
-        let date = L10n.shortDate(bundle.createdAt, language)
-        if language.hasPrefix("zh-Hans") { return "\(date) 确认有货。" }
-        if language.hasPrefix("zh") { return "\(date) 確認有貨。" }
-        if language.hasPrefix("ja") { return "\(date) に在庫を確認しました。" }
-        return "In stock on \(date)."
-    }
 }
 
 extension LookBody where Actions == EmptyView {
     init(
         bundle: OutfitBundle,
         allowsSwap: Bool,
-        savedCopy: Bool,
         language: String = "en",
         onSwap: @escaping (GarmentSlot) -> Void
     ) {
         self.init(
             bundle: bundle,
             allowsSwap: allowsSwap,
-            savedCopy: savedCopy,
             language: language,
             actions: { EmptyView() },
             onSwap: onSwap

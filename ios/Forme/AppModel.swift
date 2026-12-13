@@ -106,9 +106,53 @@ final class AppModel {
         Task { await anotherLook() }
     }
 
-    /// Ask the stores again for this occasion. Another still walks outfits already found.
+    /// Ask the stores again for the prices and stock on screen.
     func reloadStock() async {
-        await dress(excluding: [])
+        guard let profile else { return }
+        let outfits = sets.isEmpty ? (bundle.map { [$0] } ?? []) : sets
+        guard !outfits.isEmpty else {
+            await dress(excluding: [])
+            return
+        }
+        dressTask?.cancel()
+        dressGeneration += 1
+        let token = dressGeneration
+        isWorking = true
+        statusLine = L10n.text("Checking what's in stock in your size.", languageCode)
+        let updated = await service.recheck(outfits, profile: profile)
+        guard token == dressGeneration else { return }
+        sets = updated
+        let index = updated.indices.contains(setIndex) ? setIndex : 0
+        setIndex = index
+        bundle = updated.indices.contains(index) ? updated[index] : nil
+        var savedChanged = false
+        for outfit in updated {
+            if let savedIndex = saved.firstIndex(where: { $0.id == outfit.id }) {
+                saved[savedIndex] = outfit
+                savedChanged = true
+            }
+        }
+        if savedChanged { FormeStore.save(looks: saved) }
+        isWorking = false
+        statusLine = ""
+    }
+
+    /// Refresh one saved outfit from the stores and keep the new price.
+    func recheck(_ bundle: OutfitBundle) async -> OutfitBundle? {
+        guard let profile else { return nil }
+        let updated = await service.recheck([bundle], profile: profile).first
+        guard let updated else { return nil }
+        if let index = saved.firstIndex(where: { $0.id == updated.id }) {
+            saved[index] = updated
+            FormeStore.save(looks: saved)
+        }
+        if self.bundle?.id == updated.id, !isWorking {
+            self.bundle = updated
+            if sets.indices.contains(setIndex), sets[setIndex].id == updated.id {
+                sets[setIndex] = updated
+            }
+        }
+        return updated
     }
 
     func anotherLook() async {

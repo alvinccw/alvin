@@ -24,6 +24,14 @@ public enum Speech {
         return "No \(list.lowercased()) in your size was in stock."
     }
 
+    static func soldOut(_ title: String, size: String, language: String) -> String {
+        let code = language.lowercased()
+        if code.hasPrefix("zh-hans") { return "\(title)（\(size)）没有现货了。" }
+        if code.hasPrefix("zh") { return "\(title)（\(size)）沒有現貨了。" }
+        if code.hasPrefix("ja") { return "\(title)（\(size)）の在庫はなくなりました。" }
+        return "\(title) (\(size)) is no longer in stock."
+    }
+
     static func stocked(at brands: [String], language: String) -> String {
         let list = brands.joined(separator: separator(language))
         let code = language.lowercased()

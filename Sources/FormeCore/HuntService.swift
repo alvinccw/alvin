@@ -193,6 +193,118 @@ public actor HuntService {
         return HuntResult(offers: offers, notice: Markets.fallbackNotice(asked: asked, shopped: market, language: profile.appLanguage))
     }
 
+    /// Asks each store for the current price and stock of the pieces already on screen.
+    public func recheck(_ bundles: [OutfitBundle], profile: ShopperProfile) async -> [OutfitBundle] {
+        if Task.isCancelled { return bundles }
+        var unique: [Offer] = []
+        var seen = Set<String>()
+        for bundle in bundles {
+            for pick in bundle.pieces {
+                for offer in [pick.chosen] + pick.alternates where seen.insert(FreshPrice.key(offer)).inserted {
+                    unique.append(offer)
+                }
+            }
+        }
+        var readings: [String: FreshPrice.Reading] = [:]
+        await withTaskGroup(of: (String, FreshPrice.Reading).self) { group in
+            for offer in unique {
+                group.addTask {
+                    let reading = await self.reading(for: offer, profile: profile)
+                    return (FreshPrice.key(offer), reading)
+                }
+            }
+            for await (key, reading) in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
+                readings[key] = reading
+            }
+        }
+        if Task.isCancelled { return bundles }
+        let now = Date()
+        return bundles.map { FreshPrice.refresh($0, readings: readings, language: profile.appLanguage, now: now) }
+    }
+
+    private func reading(for offer: Offer, profile: ShopperProfile) async -> FreshPrice.Reading {
+        guard let page = WebLink.page(offer.productURL), let host = page.host?.lowercased() else { return .unchanged }
+        let size = FitEngine.make(profile)
+        let shoes = Markets.all.first { $0.currency == offer.currency }?.shoeLabels ?? Markets.market(id: profile.marketID).shoeLabels
+        if host.contains("uniqlo.com.hk") {
+            let product = HKProduct(
+                productCode: offer.productID,
+                name: offer.title,
+                sex: "",
+                sexEnglish: "",
+                gender: "",
+                price: offer.price,
+                originPrice: offer.compareAt,
+                imagePath: nil,
+                rating: offer.rating,
+                inStock: true
+            )
+            let found = await hongKong.live(
+                product: product,
+                language: profile.hongKongCatalogLanguage,
+                slot: offer.slot,
+                size: size,
+                shoeLabels: shoes,
+                department: .all
+            )
+            return found.map(FreshPrice.Reading.current) ?? .unchanged
+        }
+        if host.contains("uniqlo.com") || host.contains("gu-global.com"), let parsed = fastStore(page, brand: offer.brand) {
+            let product = ListedProduct(
+                productID: parsed.productID,
+                priceGroup: parsed.priceGroup,
+                name: offer.title,
+                gender: nil,
+                sizeNames: [],
+                price: offer.price,
+                compareAt: offer.compareAt,
+                currency: offer.currency,
+                rating: offer.rating
+            )
+            let found = await fast.live(
+                store: parsed.store,
+                product: product,
+                slot: offer.slot,
+                size: size,
+                shoeLabels: shoes,
+                department: profile.department
+            )
+            return found.map(FreshPrice.Reading.current) ?? .unchanged
+        }
+        guard let handle = shopifyHandle(page) else { return .unchanged }
+        let found = await shopify.live(domain: host, handle: handle, brand: offer.brand, slot: offer.slot, size: size)
+        return found.map(FreshPrice.Reading.current) ?? .unchanged
+    }
+
+    private func fastStore(_ url: URL, brand: String) -> (store: Storefront, productID: String, priceGroup: String)? {
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard let marker = parts.firstIndex(of: "products"), marker >= 2, parts.count > marker + 1 else { return nil }
+        let country = parts[marker - 2]
+        let language = parts[marker - 1]
+        let host = url.host ?? "www.uniqlo.com"
+        let clientCountry = country == "uk" ? "gb" : country
+        let prefix = host.contains("gu-global") ? "gu" : "uq"
+        let store = Storefront(
+            brand: brand,
+            host: host,
+            country: country,
+            language: language,
+            clientID: "\(prefix).\(clientCountry).web-spa"
+        )
+        let priceGroup = parts.count > marker + 2 ? parts[marker + 2] : "00"
+        return (store, parts[marker + 1], priceGroup)
+    }
+
+    private func shopifyHandle(_ url: URL) -> String? {
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard let marker = parts.firstIndex(of: "products"), parts.count > marker + 1 else { return nil }
+        return parts[marker + 1]
+    }
+
     private func collect(
         _ specs: [SlotSpec],
         profile: ShopperProfile,

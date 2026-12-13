@@ -21,7 +21,7 @@ struct TodayView: View {
                         lookChoices
                     }
                     if let bundle = model.bundle, !bundle.pieces.isEmpty {
-                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode, actions: { outfitActions }) { slot in
+                        LookBody(bundle: bundle, allowsSwap: true, language: model.languageCode, actions: { outfitActions }) { slot in
                             swapping = slot
                         }
                         .id(bundle.id)

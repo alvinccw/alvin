@@ -70,7 +70,7 @@ struct SavedView: View {
             .navigationDestination(item: $open) { bundle in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        LookBody(bundle: bundle, allowsSwap: false, savedCopy: true, language: model.languageCode, onSwap: { _ in })
+                        LookBody(bundle: bundle, allowsSwap: false, language: model.languageCode, onSwap: { _ in })
                         Button(L10n.text("Delete", model.languageCode), role: .destructive) {
                             model.deleteSaved(bundle.id)
                             open = nil
@@ -83,6 +83,11 @@ struct SavedView: View {
                 .background(FormeColor.paper)
                 .navigationTitle(L10n.text(bundle.occasion.title, model.languageCode))
                 .navigationBarTitleDisplayMode(.inline)
+                .task(id: bundle.id) {
+                    if let newer = await model.recheck(bundle) {
+                        open = newer
+                    }
+                }
             }
         }
     }
