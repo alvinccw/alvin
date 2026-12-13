@@ -457,21 +457,32 @@ enum TitleGate {
         return blocked.contains { containsScript(title, $0) }
     }
 
-    /// "Jumper Dress" and "Denim Jumper" are dresses. "Dress Oxford Shirt" and "Dress Button-Down" are shirts.
+    /// "Dress Oxford Shirt" is a shirt. "Jumper Dress", "Dress with Shirt Collar", and "Denim Jumper" are dresses.
     private static func dressCut(_ title: String) -> Bool {
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
-        let tops: Set<String> = [
-            "shirt", "shirts", "oxford", "polo", "button", "tee", "blouse",
-            "sweater", "sweaters", "knit", "knits", "henley", "top", "tops",
-        ]
         if let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) {
-            let later = tokens.dropFirst(dressAt + 1)
-            if !later.contains(where: { tops.contains($0) }) { return true }
+            let later = Array(tokens.dropFirst(dressAt + 1))
+            let shirtNouns: Set<String> = ["shirt", "shirts", "blouse", "henley", "tee", "polo"]
+            if let shirtAt = later.firstIndex(where: { shirtNouns.contains($0) }) {
+                let between = later[..<shirtAt]
+                if between.contains("with") || between.contains("collar") || between.contains("neckline") {
+                    return true
+                }
+            } else if !plainButtonDown(tokens) {
+                return true
+            }
         }
         let jumper = tokens.contains { $0 == "jumper" || $0 == "jumpers" }
         let denim = tokens.contains("denim")
         let knit = tokens.contains { ["sweater", "sweaters", "knit", "knits", "shirt", "shirts"].contains($0) }
         return jumper && denim && !knit
+    }
+
+    /// "Dress Button-Down" is a shirt. A midi dress with a button placket is not.
+    private static func plainButtonDown(_ tokens: [String]) -> Bool {
+        let pair = zip(tokens, tokens.dropFirst()).contains { $0 == "button" && $1 == "down" }
+        let dressShape = tokens.contains { ["midi", "maxi", "mini", "gown", "with"].contains($0) }
+        return pair && !dressShape
     }
 
     /// "ワイド" on a shirt or sweatshirt is a fit, not a pair of pants.
