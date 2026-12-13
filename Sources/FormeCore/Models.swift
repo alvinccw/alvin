@@ -49,9 +49,10 @@ public enum ShoeSystem: String, Codable, CaseIterable, Sendable, Hashable, Ident
 
     public var range: ClosedRange<Double> {
         switch self {
-        case .us, .uk: 4...16
-        case .eu: 35...50
-        case .cm: 21...32
+        case .us: 4...16
+        case .uk: 1.5...15
+        case .eu: 34.5...50
+        case .cm: 21...34
         }
     }
 

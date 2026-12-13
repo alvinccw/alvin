@@ -60,6 +60,7 @@ final class AppModel {
         self.profile = profile
         FormeStore.save(profile: profile)
         occasion = profile.occasions.first ?? .everyday
+        page = 0
         seed = 0
         Task { await dress(excluding: []) }
     }
@@ -217,6 +218,7 @@ final class AppModel {
         bundle = nil
         sets = []
         setIndex = 0
+        page = 0
         saved = []
         isWorking = false
         isHunting = false

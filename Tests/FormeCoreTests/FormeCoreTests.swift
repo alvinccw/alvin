@@ -172,6 +172,10 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(FitEngine.size(in: .cm, size: 9, from: .us, fit: .mens), 27)
         XCTAssertEqual(FitEngine.size(in: .uk, size: 27, from: .cm, fit: .mens), 8)
         XCTAssertEqual(FitEngine.size(in: .us, size: 9, from: .us, fit: .mens), 9)
+        XCTAssertEqual(FitEngine.size(in: .uk, size: 6, from: .us, fit: .womens), 3.5)
+        XCTAssertTrue(ShoeSystem.uk.range.contains(3.5))
+        XCTAssertEqual(FitEngine.size(in: .cm, size: 15, from: .us, fit: .mens), 33)
+        XCTAssertTrue(ShoeSystem.cm.range.contains(33))
     }
 
     func testBestMatchRepairsDownToTheBudget() {

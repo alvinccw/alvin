@@ -58,7 +58,6 @@ struct YouView: View {
                     StyleMenu(language: model.languageCode, style: draft.styles.first ?? .classic) { draft.styles = [$0] }
                     ShopMenu(language: model.languageCode, marketID: draft.marketID) { item in
                         draft.shoeSize = FitEngine.size(in: item.shoeLabels, size: draft.shoeSize, from: draft.shoeSystem, fit: draft.department.shoeFit(keeping: draft.shoeFit))
-                        draft.shoeSize = min(max(draft.shoeSize, item.shoeLabels.range.lowerBound), item.shoeLabels.range.upperBound)
                         draft.shoeSystem = item.shoeLabels
                         draft.budget = Markets.convertedBudget(draft.budget, from: draft.marketID, to: item.id)
                         draft.marketID = item.id

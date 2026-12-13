@@ -170,7 +170,6 @@ struct OnboardingView: View {
             ShopMenu(language: language, marketID: marketID) { item in
                 let fitScale = department?.shoeFit(keeping: shoeFit) ?? shoeFit
                 shoeSize = FitEngine.size(in: item.shoeLabels, size: shoeSize, from: shoeSystem, fit: fitScale)
-                shoeSize = min(max(shoeSize, item.shoeLabels.range.lowerBound), item.shoeLabels.range.upperBound)
                 shoeSystem = item.shoeLabels
                 budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
