@@ -18,9 +18,6 @@ struct TodayView: View {
                         working
                     }
                     if let bundle = model.bundle, !bundle.pieces.isEmpty {
-                        if model.sets.count > 1 {
-                            setRow
-                        }
                         LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode) { slot in
                             swapping = slot
                         }
@@ -28,7 +25,7 @@ struct TodayView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                         HStack(spacing: 12) {
                             Button(action: model.refresh) {
-                                Text(L10n.text("Another combination", model.languageCode))
+                                Text(L10n.text("Another", model.languageCode))
                                     .font(FormeFont.sans(15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
@@ -58,7 +55,7 @@ struct TodayView: View {
                             .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
                         Button(action: model.refresh) {
-                            Text(L10n.text("Another combination", model.languageCode))
+                            Text(L10n.text("Another", model.languageCode))
                                 .font(FormeFont.sans(15, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
@@ -128,22 +125,6 @@ struct TodayView: View {
                         model.select(occasion: item)
                     }
                     .disabled(model.isWorking)
-                }
-            }
-        }
-    }
-
-    private var setRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(model.sets.indices, id: \.self) { index in
-                    FormeChip(
-                        title: "\(L10n.text("Set", model.languageCode)) \(index + 1)",
-                        detail: Format.money(model.sets[index].total, model.sets[index].currency),
-                        selected: index == model.setIndex
-                    ) {
-                        model.selectSet(index)
-                    }
                 }
             }
         }

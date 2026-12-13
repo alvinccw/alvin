@@ -230,6 +230,6 @@ final class AppModel {
 
     var sizeLine: String {
         guard let profile else { return "" }
-        return FitEngine.make(profile).summary
+        return FormeSize.line(profile, language: languageCode)
     }
 }

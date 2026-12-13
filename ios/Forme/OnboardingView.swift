@@ -149,10 +149,8 @@ struct OnboardingView: View {
                 .font(FormeFont.display(34))
             SectionLabel(text: t("Fit"))
             ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == fit }) { fit = $0 }
-            SectionLabel(text: t("Style"))
-            ChoiceGrid(items: Array(StyleID.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == style }) { style = $0 }
-            SectionLabel(text: t("Shop in"))
-            ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: language)) · \(Format.symbol(for: $0.currency))" }, detail: { _ in nil }, isSelected: { $0.id == marketID }) { item in
+            StyleMenu(language: language, style: style) { style = $0 }
+            ShopMenu(language: language, marketID: marketID) { item in
                 budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
             }
@@ -164,9 +162,7 @@ struct OnboardingView: View {
             )
             Text(draftSize)
                 .font(FormeFont.sans(16))
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .formeCard()
+                .foregroundStyle(FormeColor.muted)
         }
         .padding(.top, 8)
     }
@@ -212,7 +208,7 @@ struct OnboardingView: View {
 
     private var draftSize: String {
         guard let profile = makeProfile() else { return "" }
-        return FitEngine.make(profile).summary
+        return FormeSize.line(profile, language: language)
     }
 
     private var heightText: String {

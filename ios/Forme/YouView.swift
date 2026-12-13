@@ -27,11 +27,9 @@ struct YouView: View {
                         model.updateProfile(profile)
                         model.setLanguage(item.rawValue)
                     }
-                    Text(FitEngine.make(current).summary)
+                    Text(FormeSize.line(current, language: model.languageCode))
                         .font(FormeFont.sans(16))
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .formeCard()
+                        .foregroundStyle(FormeColor.muted)
 
                     FieldBlock(title: t("Name"), text: $draft.name, prompt: t("Optional"))
                     SectionLabel(text: t("Clothes"))
@@ -59,10 +57,8 @@ struct YouView: View {
 
                     SectionLabel(text: t("Fit"))
                     ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == draft.fit }) { draft.fit = $0 }
-                    SectionLabel(text: t("Style"))
-                    ChoiceGrid(items: Array(StyleID.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { draft.styles.first == $0 }) { draft.styles = [$0] }
-                    SectionLabel(text: t("Shop in"))
-                    ChoiceGrid(items: Markets.all, title: { "\(Markets.displayName($0, language: model.languageCode)) · \(Format.symbol(for: $0.currency))" }, detail: { _ in nil }, isSelected: { $0.id == draft.marketID }) { item in
+                    StyleMenu(language: model.languageCode, style: draft.styles.first ?? .classic) { draft.styles = [$0] }
+                    ShopMenu(language: model.languageCode, marketID: draft.marketID) { item in
                         draft.budget = Markets.convertedBudget(draft.budget, from: draft.marketID, to: item.id)
                         draft.marketID = item.id
                     }

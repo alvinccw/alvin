@@ -12,11 +12,6 @@ struct LookBoard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.text("How this set looks", language))
-                .font(FormeFont.sans(13, weight: .semibold))
-                .foregroundStyle(FormeColor.muted)
-                .textCase(.uppercase)
-                .tracking(0.6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .bottom, spacing: 16) {
                     ForEach(worn) { pick in
@@ -171,9 +166,6 @@ struct LookBody: View {
                 Text(budgetLine)
                     .font(FormeFont.sans(15))
                     .foregroundStyle(bundle.overBudget ? FormeColor.accent : FormeColor.muted)
-                Text(bundle.sourceLine)
-                    .font(FormeFont.sans(14))
-                    .foregroundStyle(FormeColor.muted)
                 if savedCopy {
                     Text(savedPriceLine)
                         .font(FormeFont.sans(13))
@@ -279,13 +271,15 @@ struct PieceCard: View {
                 Text(offer.brand)
                     .font(FormeFont.sans(13))
                     .foregroundStyle(FormeColor.muted)
-                Text(offer.lowStock ? L10n.text("Only a few left", language) : L10n.text("In stock", language))
-                    .font(FormeFont.sans(12, weight: .semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(offer.lowStock ? FormeColor.accent.opacity(0.12) : FormeColor.chip)
-                    .foregroundStyle(offer.lowStock ? FormeColor.accent : FormeColor.muted)
-                    .clipShape(Capsule())
+                if offer.lowStock {
+                    Text(L10n.text("Only a few left", language))
+                        .font(FormeFont.sans(12, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(FormeColor.accent.opacity(0.12))
+                        .foregroundStyle(FormeColor.accent)
+                        .clipShape(Capsule())
+                }
                 HStack(spacing: 8) {
                     Button(action: buy) {
                         Text(L10n.text("Buy", language))
