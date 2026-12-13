@@ -22,9 +22,6 @@ struct YouView: View {
                     SectionLabel(text: t("Language"))
                     ChoiceGrid(items: Array(LanguageChoice.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0.rawValue == model.languageCode }) { item in
                         draft.languageCode = item.rawValue
-                        var profile = current
-                        profile.languageCode = item.rawValue
-                        model.updateProfile(profile)
                         model.setLanguage(item.rawValue)
                     }
                     Text(FormeSize.line(current, language: model.languageCode))
