@@ -189,7 +189,9 @@ struct LookBody: View {
             }
 
             ForEach(shownPieces) { pick in
-                PieceCard(offer: pick.chosen, slotTitle: L10n.text(pick.slot.title, language), allowsSwap: allowsSwap && !pick.alternates.isEmpty, language: language) {
+                let worn = Set(shownPieces.filter { $0.slot != pick.slot }.map(\.chosen.productID))
+                let canSwap = allowsSwap && pick.alternates.contains { !worn.contains($0.productID) }
+                PieceCard(offer: pick.chosen, slotTitle: L10n.text(pick.slot.title, language), allowsSwap: canSwap, language: language) {
                     onSwap(pick.slot)
                 } buy: {
                     if let page = WebLink.page(pick.chosen.productURL) { openURL(page) }
@@ -333,12 +335,13 @@ struct SwapSheet: View {
     var pick: SlotPick
     var currency: String
     var language: String
+    var blocked: Set<String> = []
     var choose: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
     private var choices: [Offer] {
         var seen = Set<String>()
-        return pick.alternates.filter { seen.insert($0.id).inserted }
+        return pick.alternates.filter { !blocked.contains($0.productID) && seen.insert($0.id).inserted }
     }
 
     var body: some View {

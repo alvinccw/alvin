@@ -119,15 +119,13 @@ enum Composer {
             let compatible = remaining.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
             let list = oneEach(compatible.isEmpty ? remaining : compatible)
             guard let best = list.first else { continue }
-            picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: Array(list.dropFirst().prefix(6))))
+            let held = oneEach(ranked.filter { taken.contains($0.productID) })
+            let alternates = Array(list.dropFirst().prefix(6)) + held
+            picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: alternates))
             taken.insert(best.productID)
             if let family = best.colorFamily { chosenColors.append(family) }
         }
         repair(&picks, budget: budget, hold: excluding)
-        let worn = Set(picks.map(\.chosen.productID))
-        for index in picks.indices {
-            picks[index].alternates.removeAll { worn.contains($0.productID) }
-        }
         picks.sort { order($0.slot) < order($1.slot) }
         return picks
     }

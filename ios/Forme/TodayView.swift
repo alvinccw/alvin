@@ -84,7 +84,8 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $swapping) { slot in
                 if let pick = model.bundle?.pieces.first(where: { $0.slot == slot }) {
-                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD", language: model.languageCode) { id in
+                    let worn = Set(model.bundle?.pieces.filter { $0.slot != slot }.map(\.chosen.productID) ?? [])
+                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD", language: model.languageCode, blocked: worn) { id in
                         model.swap(slot: slot, offerID: id)
                     }
                 }

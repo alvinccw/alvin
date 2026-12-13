@@ -344,7 +344,7 @@ final class FormeCoreTests: XCTestCase {
             excluding: []
         )
         XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.productID, "B")
-        XCTAssertFalse(picks.first { $0.slot == .top }?.alternates.contains { $0.productID == "B" } ?? true)
+        XCTAssertTrue(picks.first { $0.slot == .top }?.alternates.contains { $0.id == "shirt-b" } ?? false)
         let bundle = OutfitBundle(
             id: UUID(),
             occasion: .everyday,
@@ -367,6 +367,60 @@ final class FormeCoreTests: XCTestCase {
             createdAt: Date()
         )
         XCTAssertEqual(bundle.replacing(offerID: "shirt-b", in: .top).id, bundle.id)
+        let freed = bundle.replacing(offerID: "shoe-c", in: .shoes)
+        XCTAssertEqual(freed.pieces.first { $0.slot == .shoes }?.chosen.productID, "C")
+        let worn = freed.replacing(offerID: "shirt-b", in: .top)
+        XCTAssertEqual(worn.pieces.first { $0.slot == .top }?.chosen.productID, "B")
+        XCTAssertEqual(worn.pieces.first { $0.slot == .shoes }?.chosen.productID, "C")
+    }
+
+    func testAReleasedPieceReturnsToTheOtherSlot() {
+        var look = plan(allowed: [.navy, .black], base: .navy)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "shirt-a", productID: "A", title: "Oxford shirt", color: .navy, price: 20),
+                    sampleOffer(id: "shirt-d", productID: "D", title: "Oxford shirt", color: .navy, price: 25),
+                ],
+                .shoes: [
+                    sampleOffer(id: "shoe-a", productID: "A", title: "Leather shoes", slot: .shoes, color: .black, price: 40),
+                    sampleOffer(id: "shoe-c", productID: "C", title: "Leather shoes", slot: .shoes, color: .black, price: 50),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.productID, "A")
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.productID, "C")
+        XCTAssertTrue(picks.first { $0.slot == .shoes }?.alternates.contains { $0.id == "shoe-a" } ?? false)
+        let bundle = OutfitBundle(
+            id: UUID(),
+            occasion: .everyday,
+            objective: .lowestPrice,
+            pieces: picks,
+            currency: "USD",
+            total: 70,
+            compareAtTotal: 70,
+            savings: 0,
+            budget: 200,
+            overBudget: false,
+            summary: "Classic",
+            fitNotes: [],
+            notice: nil,
+            missing: [],
+            sourceLine: "In stock at Uniqlo.",
+            compareLinks: [],
+            marketName: "United States",
+            shoppedMarketID: "us",
+            createdAt: Date()
+        )
+        XCTAssertEqual(bundle.replacing(offerID: "shoe-a", in: .shoes).id, bundle.id)
+        let moved = bundle.replacing(offerID: "shirt-d", in: .top)
+        XCTAssertEqual(moved.replacing(offerID: "shoe-a", in: .shoes).pieces.first { $0.slot == .shoes }?.chosen.id, "shoe-a")
     }
 
     func testACompleteOutfitIsShownBeforeAPartialOne() {
