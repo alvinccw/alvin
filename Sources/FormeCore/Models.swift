@@ -430,7 +430,8 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
         guard let index = pieces.firstIndex(where: { $0.slot == slot }) else { return self }
         var pick = pieces[index]
         let pool = [pick.chosen] + pick.alternates
-        guard let next = pool.first(where: { $0.id == offerID }), next.id != pick.chosen.id else { return self }
+        let wornElsewhere = Set(pieces.enumerated().filter { $0.offset != index }.map(\.element.chosen.productID))
+        guard let next = pool.first(where: { $0.id == offerID }), next.id != pick.chosen.id, !wornElsewhere.contains(next.productID) else { return self }
         pick.alternates = pool.filter { $0.id != offerID }
         pick.chosen = next
         var copy = self

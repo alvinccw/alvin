@@ -282,6 +282,93 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.productID, "other")
     }
 
+    func testATakenPalettePieceFallsBackToAnotherColor() {
+        var look = plan(allowed: [.navy, .black, .pink], base: .navy, accent: .pink)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "navy-shirt", productID: "shared", title: "Oxford shirt", color: .navy, price: 30)],
+                .shoes: [
+                    sampleOffer(id: "black-shoes", productID: "shared", title: "Leather shoes", slot: .shoes, color: .black, price: 40),
+                    sampleOffer(id: "pink-shoes", productID: "other", title: "Leather shoes", slot: .shoes, color: .pink, price: 42),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.id, "pink-shoes")
+    }
+
+    func testRequiredTopKeepsTheOnlyShirt() {
+        var look = plan(allowed: [.navy], base: .navy)
+        look.slots = [
+            SlotSpec(slot: .outerwear, title: "Layer", queries: ["overshirt"], include: ["shirt"], exclude: StyleEngine.excludes(for: .outerwear), required: false),
+            SlotSpec(slot: .top, title: "Top", queries: ["oxford shirt"], include: ["shirt"], exclude: StyleEngine.excludes(for: .top), required: true),
+        ]
+        let picks = Composer.compose(
+            slotOffers: [
+                .outerwear: [sampleOffer(id: "layer", productID: "only", title: "Oxford shirt", slot: .outerwear, color: .navy, price: 40)],
+                .top: [sampleOffer(id: "shirt", productID: "only", title: "Oxford shirt", color: .navy, price: 30)],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.productID, "only")
+        XCTAssertNil(picks.first { $0.slot == .outerwear })
+    }
+
+    func testSwapDoesNotReuseAPieceAlreadyWorn() {
+        var look = plan(allowed: [.navy, .black], base: .navy)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "shirt-a", productID: "A", title: "Oxford shirt", color: .navy, price: 20),
+                    sampleOffer(id: "shirt-b", productID: "B", title: "Oxford shirt", color: .navy, price: 30),
+                ],
+                .shoes: [
+                    sampleOffer(id: "shoe-b", productID: "B", title: "Leather shoes", slot: .shoes, color: .black, price: 40),
+                    sampleOffer(id: "shoe-c", productID: "C", title: "Leather shoes", slot: .shoes, color: .black, price: 50),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.productID, "B")
+        XCTAssertFalse(picks.first { $0.slot == .top }?.alternates.contains { $0.productID == "B" } ?? true)
+        let bundle = OutfitBundle(
+            id: UUID(),
+            occasion: .everyday,
+            objective: .lowestPrice,
+            pieces: picks,
+            currency: "USD",
+            total: 60,
+            compareAtTotal: 60,
+            savings: 0,
+            budget: 200,
+            overBudget: false,
+            summary: "Classic",
+            fitNotes: [],
+            notice: nil,
+            missing: [],
+            sourceLine: "In stock at Uniqlo.",
+            compareLinks: [],
+            marketName: "United States",
+            shoppedMarketID: "us",
+            createdAt: Date()
+        )
+        XCTAssertEqual(bundle.replacing(offerID: "shirt-b", in: .top).id, bundle.id)
+    }
+
     func testACompleteOutfitIsShownBeforeAPartialOne() {
         let shirt = SlotPick(slot: .top, chosen: sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 30), alternates: [])
         let pants = SlotPick(slot: .bottom, chosen: sampleOffer(id: "pants", title: "Chino pants", slot: .bottom, color: .navy, price: 30), alternates: [])
