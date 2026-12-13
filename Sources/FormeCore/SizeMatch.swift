@@ -416,6 +416,7 @@ enum TitleGate {
 
     /// A title that names this slot, in English or in the shop's own language.
     static func names(_ title: String, spec: SlotSpec) -> Bool {
+        if wrongCategory(title, slot: spec.slot) { return false }
         let hay = title.lowercased()
         return spec.include.contains { term in
             let needle = term.lowercased()
@@ -435,6 +436,9 @@ enum TitleGate {
 
     /// Chinese and Japanese words for a different garment. "牛仔褲" is not a shirt.
     private static func wrongCategory(_ title: String, slot: GarmentSlot) -> Bool {
+        if slot == .top, dressCut(title) { return true }
+        if slot == .bottom, wideTop(title) { return true }
+        if slot == .outerwear, shirtWithoutLayer(title) { return true }
         let blocked: [String]
         switch slot {
         case .top:
@@ -451,6 +455,41 @@ enum TitleGate {
             blocked = ["褲", "裤", "裙", "鞋", "靴", "襯衫", "外套", "大衣", "パンツ", "スカート", "シャツ", "ジャケット", "シューズ", "スニーカー"]
         }
         return blocked.contains { containsScript(title, $0) }
+    }
+
+    /// "Jumper Dress" and "Denim Jumper" are dresses. "Dress shirt" is a shirt.
+    private static func dressCut(_ title: String) -> Bool {
+        let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
+        if let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) {
+            let next = tokens.dropFirst(dressAt + 1).first
+            if next != "shirt" && next != "shirts" { return true }
+        }
+        let jumper = tokens.contains { $0 == "jumper" || $0 == "jumpers" }
+        let denim = tokens.contains("denim")
+        let knit = tokens.contains { ["sweater", "sweaters", "knit", "knits", "shirt", "shirts"].contains($0) }
+        return jumper && denim && !knit
+    }
+
+    /// "ワイド" on a shirt or sweatshirt is a fit, not a pair of pants.
+    private static func wideTop(_ title: String) -> Bool {
+        guard title.contains("ワイド") else { return false }
+        let pants = ["パンツ", "チノ", "ジーンズ", "スカート", "ショート", "褲", "裤", "裙"]
+        if pants.contains(where: { title.contains($0) }) { return false }
+        let tops = ["シャツ", "スウェット", "セーター", "ニット", "ポロ", "ブラウス", "上衣"]
+        return tops.contains(where: { title.contains($0) })
+    }
+
+    /// An open-collar shirt is not a coat. A shirt jacket still is.
+    private static func shirtWithoutLayer(_ title: String) -> Bool {
+        let hay = title.lowercased()
+        let shirt = containsWord(hay, "shirt") || containsWord(hay, "polo")
+            || hay.contains("シャツ") || hay.contains("ポロ") || hay.contains("襯衫") || hay.contains("恤衫")
+        guard shirt else { return false }
+        let layers = ["jacket", "coat", "blazer", "cardigan", "parka", "overshirt", "windbreaker", "ジャケット", "コート", "アウター", "外套", "大衣", "カーディガン", "パーカ", "開襟衫"]
+        return !layers.contains { term in
+            if term.unicodeScalars.contains(where: { $0.value > 127 }) { return hay.contains(term) }
+            return containsWord(hay, term)
+        }
     }
 
     /// "靴" inside "靴下" is socks, not shoes.
