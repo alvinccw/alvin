@@ -32,12 +32,17 @@ struct YouView: View {
                     FieldBlock(title: t("Name"), text: $draft.name, prompt: t("Optional"))
                     SectionLabel(text: t("Clothes"))
                     ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == draft.department }) { item in
+                        let next = item.shoeFit(keeping: draft.shoeFit)
+                        draft.shoeSize = FitEngine.keptFoot(draft.shoeSize, system: draft.shoeSystem, from: draft.shoeFit, to: next)
                         draft.department = item
-                        draft.shoeFit = item.shoeFit(keeping: draft.shoeFit)
+                        draft.shoeFit = next
                     }
                     if draft.department == .all {
                         SectionLabel(text: t("Shoe size is"))
-                        ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == draft.shoeFit }) { draft.shoeFit = $0 }
+                        ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == draft.shoeFit }) { next in
+                            draft.shoeSize = FitEngine.keptFoot(draft.shoeSize, system: draft.shoeSystem, from: draft.shoeFit, to: next)
+                            draft.shoeFit = next
+                        }
                     }
 
                     Picker(t("Units"), selection: $metric) {
@@ -127,7 +132,7 @@ struct YouView: View {
     }
 
     private func nudgeShoe(_ direction: Double) {
-        draft.shoeSize = clampStep(draft.shoeSize, range: draft.shoeSystem.range, delta: direction * draft.shoeSystem.step)
+        draft.shoeSize = clampStep(draft.shoeSize, range: draft.shoeSystem.range(for: draft.shoeFit), delta: direction * draft.shoeSystem.step)
     }
 
     private func nudgeBudget(_ direction: Double) {

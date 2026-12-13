@@ -137,12 +137,17 @@ struct OnboardingView: View {
             FieldBlock(title: t("Name, if you want"), text: $name, prompt: t("Optional"))
             SectionLabel(text: t("Clothes"))
             ChoiceGrid(items: Array(Department.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == department }) { item in
+                let next = item.shoeFit(keeping: shoeFit)
+                shoeSize = FitEngine.keptFoot(shoeSize, system: shoeSystem, from: shoeFit, to: next)
                 department = item
-                shoeFit = item.shoeFit(keeping: shoeFit)
+                shoeFit = next
             }
             if department == .all {
                 SectionLabel(text: t("Shoe size is"))
-                ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { shoeFit = $0 }
+                ChoiceGrid(items: Array(ShoeFit.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == shoeFit }) { next in
+                    shoeSize = FitEngine.keptFoot(shoeSize, system: shoeSystem, from: shoeFit, to: next)
+                    shoeFit = next
+                }
             }
             Picker(t("Units"), selection: $metric) {
                 Text("cm, kg").tag(true)
@@ -188,7 +193,8 @@ struct OnboardingView: View {
     }
 
     private var canContinue: Bool {
-        if page == 1 { return department != nil && shoeSystem.range.contains(shoeSize) }
+        let fit = department?.shoeFit(keeping: shoeFit) ?? shoeFit
+        if page == 1 { return department != nil && shoeSystem.range(for: fit).contains(shoeSize) }
         return true
     }
 
@@ -263,7 +269,8 @@ struct OnboardingView: View {
     }
 
     private func nudgeShoe(_ direction: Double) {
-        shoeSize = clampStep(shoeSize, range: shoeSystem.range, delta: direction * shoeSystem.step)
+        let fit = department?.shoeFit(keeping: shoeFit) ?? shoeFit
+        shoeSize = clampStep(shoeSize, range: shoeSystem.range(for: fit), delta: direction * shoeSystem.step)
     }
 
     private func nudgeBudget(_ direction: Double) {

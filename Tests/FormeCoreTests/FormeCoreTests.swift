@@ -176,6 +176,20 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(ShoeSystem.uk.range.contains(3.5))
         XCTAssertEqual(FitEngine.size(in: .cm, size: 15, from: .us, fit: .mens), 33)
         XCTAssertTrue(ShoeSystem.cm.range.contains(33))
+        XCTAssertEqual(FitEngine.size(in: .us, size: 1.5, from: .uk, fit: .womens), 4)
+        XCTAssertTrue(ShoeSystem.us.range(for: .womens).contains(4))
+        var small = ShopperProfile.sample
+        small.department = .womens
+        small.shoeFit = .womens
+        small.shoeSystem = .uk
+        small.shoeSize = 1.5
+        XCTAssertTrue(SizeMatch.matches(label: "1.5", slot: .shoes, size: FitEngine.make(small), shoeLabels: .uk))
+        var large = ShopperProfile.sample
+        large.shoeSystem = .cm
+        large.shoeSize = 34
+        let largeSize = FitEngine.make(large)
+        XCTAssertTrue(SizeMatch.matches(label: "34", slot: .shoes, size: largeSize, shoeLabels: .cm))
+        XCTAssertTrue(SizeMatch.matches(label: "340", slot: .shoes, size: largeSize, shoeLabels: .cm))
     }
 
     func testBestMatchRepairsDownToTheBudget() {

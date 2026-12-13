@@ -107,14 +107,25 @@ public enum FitEngine {
     }
 
     /// The same foot, written in another store's size system.
-    public static func size(in system: ShoeSystem, size: Double, from: ShoeSystem, fit: ShoeFit) -> Double {
-        let shoes = shoeEquivalents(size: size, system: from, fit: fit)
+    public static func size(in system: ShoeSystem, size: Double, from: ShoeSystem, fit: ShoeFit, fromFit: ShoeFit? = nil) -> Double {
+        let source = fromFit ?? fit
+        let shoes = source == fit
+            ? shoeEquivalents(size: size, system: from, fit: fit)
+            : shoeEquivalents(size: usSize(from: size, system: from, fit: source), system: .us, fit: fit)
         switch system {
         case .us: return shoes.us
         case .uk: return shoes.uk
         case .eu: return shoes.eu
         case .cm: return shoes.cm
         }
+    }
+
+    /// Keeps the foot when the scale changes and the old number is not a size on the new scale.
+    public static func keptFoot(_ size: Double, system: ShoeSystem, from fit: ShoeFit, to next: ShoeFit) -> Double {
+        guard fit != next, !system.range(for: next).contains(size) else { return size }
+        let converted = self.size(in: system, size: size, from: system, fit: next, fromFit: fit)
+        let bounds = system.range(for: next)
+        return min(max(converted, bounds.lowerBound), bounds.upperBound)
     }
 
     public static func shoeEquivalents(size: Double, system: ShoeSystem, fit: ShoeFit) -> (us: Double, uk: Double, eu: Double, cm: Double) {

@@ -56,6 +56,19 @@ public enum ShoeSystem: String, Codable, CaseIterable, Sendable, Hashable, Ident
         }
     }
 
+    /// Sizes of one scale that still name the same feet as US 4 through 16.
+    public func range(for fit: ShoeFit) -> ClosedRange<Double> {
+        switch (self, fit) {
+        case (.us, _): 4...16
+        case (.uk, .mens): 3...15
+        case (.uk, .womens): 1.5...13.5
+        case (.eu, .mens): 37...49
+        case (.eu, .womens): 34.5...46.5
+        case (.cm, .mens): 22...34
+        case (.cm, .womens): 21...33
+        }
+    }
+
     public var step: Double { self == .eu ? 0.5 : 0.5 }
 }
 
@@ -291,7 +304,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
         copy.name = String(copy.name.prefix(40))
         copy.heightCM = Self.finite(copy.heightCM, fallback: 170, range: 140...210)
         copy.weightKG = Self.finite(copy.weightKG, fallback: 65, range: 40...180)
-        copy.shoeSize = Self.finite(copy.shoeSize, fallback: copy.shoeSystem.range.lowerBound, range: copy.shoeSystem.range)
+        let shoeRange = copy.shoeSystem.range(for: copy.shoeFit)
+        copy.shoeSize = Self.finite(copy.shoeSize, fallback: shoeRange.lowerBound, range: shoeRange)
         let market = Markets.market(id: copy.marketID)
         copy.marketID = market.id
         copy.budget = Self.finite(copy.budget, fallback: market.defaultBudget, range: market.budgetRange)

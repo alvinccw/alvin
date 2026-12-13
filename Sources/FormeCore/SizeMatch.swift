@@ -120,17 +120,22 @@ enum SizeMatch {
 
     private static func shoeMatch(_ label: String, _ size: SizeProfile, _ labels: ShoeSystem) -> Bool {
         for number in numbers(in: label) {
-            if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
-            if number >= 20 && number <= 33, close(number, size.shoeCM) { return true }
-            if number >= 200 && number <= 330, close(number / 10, size.shoeCM) { return true }
-            if number >= 3 && number <= 16 {
-                let target: Double
-                switch labels {
-                case .uk: target = size.shoeUK
-                case .cm: target = size.shoeCM
-                case .us, .eu: target = size.shoeUS
-                }
-                if close(number, target) { return true }
+            if number >= 200 && number <= 340, close(number / 10, size.shoeCM) { return true }
+            switch labels {
+            case .cm:
+                if number >= 21 && number <= 34, close(number, size.shoeCM) { return true }
+                if number >= 35 && number <= 50, close(number, size.shoeEU) { return true }
+            case .eu:
+                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
+                if number >= 21 && number <= 33, close(number, size.shoeCM) { return true }
+            case .uk:
+                if number >= 1.5 && number <= 15, close(number, size.shoeUK) { return true }
+                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
+                if number >= 21 && number <= 34, close(number, size.shoeCM) { return true }
+            case .us:
+                if number >= 4 && number <= 16, close(number, size.shoeUS) { return true }
+                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
+                if number >= 21 && number <= 33, close(number, size.shoeCM) { return true }
             }
         }
         return false
