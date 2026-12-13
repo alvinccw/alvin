@@ -18,7 +18,7 @@ actor HTTPClient {
     private var waiters: [Waiter] = []
     private let limit: Int
 
-    init(limit: Int = 6) {
+    init(limit: Int = 12) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 12
         configuration.timeoutIntervalForResource = 20

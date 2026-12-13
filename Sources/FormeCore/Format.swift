@@ -1,16 +1,26 @@
 import Foundation
 
 public enum Format {
+    private static let moneyLock = NSLock()
+    private static var moneyFormatters: [String: NumberFormatter] = [:]
+
     public static func money(_ amount: Double, _ currency: String) -> String {
         guard amount.isFinite else { return symbol(for: currency) + "—" }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: "en_US")
         let whole = currency == "JPY" || currency == "KRW" || currency == "VND"
-        formatter.maximumFractionDigits = whole ? 0 : 2
-        formatter.minimumFractionDigits = whole ? 0 : (amount.rounded() == amount ? 0 : 2)
-        let digits = formatter.string(from: NSNumber(value: amount)) ?? String(amount)
-        return symbol(for: currency) + digits
+        let digits = whole || amount.rounded() == amount ? 0 : 2
+        moneyLock.lock()
+        let formatter = moneyFormatters[currency] ?? {
+            let created = NumberFormatter()
+            created.numberStyle = .decimal
+            created.locale = Locale(identifier: "en_US")
+            moneyFormatters[currency] = created
+            return created
+        }()
+        formatter.maximumFractionDigits = digits
+        formatter.minimumFractionDigits = digits
+        let text = formatter.string(from: NSNumber(value: amount)) ?? String(amount)
+        moneyLock.unlock()
+        return symbol(for: currency) + text
     }
 
     /// A symbol that stays distinct across countries. A bare $ would hide whether the price is US, HK, or Singapore.

@@ -13,8 +13,6 @@ struct OnboardingView: View {
     @State private var weightKG = 65.0
     @State private var shoeSize: Double
     @State private var shoeSystem: ShoeSystem
-    @State private var fit: FitPreference = .regular
-    @State private var style: StyleID = .classic
     @State private var language = LanguageChoice.preferred()
     @State private var marketID: String
     @State private var budget: Double
@@ -168,11 +166,8 @@ struct OnboardingView: View {
 
     private var shop: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(t("Style and budget"))
+            Text(t("Shop in"))
                 .font(FormeFont.display(34))
-            SectionLabel(text: t("Fit"))
-            ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == fit }) { fit = $0 }
-            StyleMenu(language: language, style: style) { style = $0 }
             ShopMenu(language: language, marketID: marketID) { item in
                 let fitScale = department?.shoeFit(keeping: shoeFit) ?? shoeFit
                 shoeSize = FitEngine.size(in: item.shoeLabels, size: shoeSize, from: shoeSystem, fit: fitScale)
@@ -188,6 +183,9 @@ struct OnboardingView: View {
             )
             Text(draftSize)
                 .font(FormeFont.sans(16))
+                .foregroundStyle(FormeColor.muted)
+            Text(t("Regular fit. Change fit and style later in You."))
+                .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
         }
         .padding(.top, 8)
@@ -217,8 +215,8 @@ struct OnboardingView: View {
             shoeSize: shoeSize,
             shoeSystem: shoeSystem,
             shoeFit: department.shoeFit(keeping: shoeFit),
-            fit: fit,
-            styles: [style],
+            fit: .regular,
+            styles: [.classic],
             lovedColors: [],
             avoidedColors: [],
             occasions: [.everyday, .work, .weekend, .date],

@@ -108,7 +108,7 @@ struct TodayView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(greeting)
-                .font(FormeFont.display(40))
+                .font(FormeFont.display(32))
             Text(model.sizeLine)
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
@@ -132,8 +132,8 @@ struct TodayView: View {
             HStack(spacing: 8) {
                 ForEach(Array(model.sets.enumerated()), id: \.offset) { index, outfit in
                     FormeChip(
-                        title: "\(L10n.text("Look", model.languageCode)) \(index + 1)",
-                        detail: leadName(outfit),
+                        title: leadName(outfit),
+                        detail: Format.money(outfit.total, outfit.currency),
                         selected: index == model.setIndex
                     ) {
                         model.selectSet(index)

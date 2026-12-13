@@ -197,14 +197,11 @@ struct LookBody<Actions: View>: View {
                         .font(FormeFont.sans(15))
                         .foregroundStyle(bundle.overBudget ? FormeColor.accent : FormeColor.muted)
                 }
-                if !bundle.sourceLine.isEmpty {
-                    Text(bundle.sourceLine)
+                if !facts.isEmpty {
+                    Text(facts)
                         .font(FormeFont.sans(15))
                         .foregroundStyle(FormeColor.muted)
                 }
-                Text(L10n.checked(bundle.createdAt, language))
-                    .font(FormeFont.sans(13))
-                    .foregroundStyle(FormeColor.muted)
             }
 
             if let notice = bundle.notice, !notice.isEmpty {
@@ -259,6 +256,13 @@ struct LookBody<Actions: View>: View {
             return "\(over) over the \(money) budget."
         }
         return "Within the \(money) budget."
+    }
+
+    private var facts: String {
+        let checked = L10n.checked(bundle.createdAt, language)
+        let source = bundle.sourceLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        if source.isEmpty { return checked }
+        return "\(source) \(checked)"
     }
 }
 
@@ -315,9 +319,6 @@ struct PieceCard: View {
                             .foregroundStyle(FormeColor.sale)
                     }
                 }
-                Text(offer.brand)
-                    .font(FormeFont.sans(13))
-                    .foregroundStyle(FormeColor.muted)
                 if offer.lowStock {
                     Text(L10n.text("Only a few left", language))
                         .font(FormeFont.sans(12, weight: .semibold))
