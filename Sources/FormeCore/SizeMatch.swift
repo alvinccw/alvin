@@ -23,6 +23,10 @@ enum SizeMatch {
     /// Uniqlo Hong Kong labels sizes as 細碼, 中碼, 大碼, and 加大碼.
     static func latinized(_ label: String) -> String {
         var text = label
+        let digits = ["０": "0", "１": "1", "２": "2", "３": "3", "４": "4", "５": "5", "６": "6", "７": "7", "８": "8", "９": "9"]
+        for (from, to) in digits {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
         let wide = [
             ("ＸＸＬ", "XXL"), ("ＸＸＳ", "XXS"), ("ＸＬ", "XL"), ("ＸＳ", "XS"),
             ("Ｓ", "S"), ("Ｍ", "M"), ("Ｌ", "L"),

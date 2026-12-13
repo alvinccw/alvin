@@ -4,13 +4,14 @@ import FormeCore
 struct YouView: View {
     var model: AppModel
     @State private var draft: ShopperProfile
-    @State private var metric = true
+    @State private var metric: Bool
 
     init(model: AppModel) {
         self.model = model
         var profile = model.profile ?? .sample
         if profile.languageCode == nil { profile.languageCode = model.languageCode }
         _draft = State(initialValue: profile)
+        _metric = State(initialValue: profile.marketID != "us" && profile.marketID != "ca")
     }
 
     var body: some View {
@@ -56,6 +57,9 @@ struct YouView: View {
                     ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == draft.fit }) { draft.fit = $0 }
                     StyleMenu(language: model.languageCode, style: draft.styles.first ?? .classic) { draft.styles = [$0] }
                     ShopMenu(language: model.languageCode, marketID: draft.marketID) { item in
+                        draft.shoeSize = FitEngine.size(in: item.shoeLabels, size: draft.shoeSize, from: draft.shoeSystem, fit: draft.department.shoeFit(keeping: draft.shoeFit))
+                        draft.shoeSize = min(max(draft.shoeSize, item.shoeLabels.range.lowerBound), item.shoeLabels.range.upperBound)
+                        draft.shoeSystem = item.shoeLabels
                         draft.budget = Markets.convertedBudget(draft.budget, from: draft.marketID, to: item.id)
                         draft.marketID = item.id
                     }
@@ -71,6 +75,7 @@ struct YouView: View {
                         model.updateProfile(profile)
                         let kept: [Occasion] = [.everyday, .work, .weekend, .date]
                         if !kept.contains(model.occasion) { model.occasion = .everyday }
+                        model.page = 0
                         Task { await model.dress(excluding: []) }
                     }
                     Button(t("Clear my details"), role: .destructive) { model.reset() }

@@ -15,6 +15,7 @@ final class AppModel {
     var objective: HuntObjective
     var isWorking: Bool
     var isHunting: Bool
+    var page: Int
     var statusLine: String
     private var seed = 0
     private var dressGeneration = 0
@@ -42,6 +43,7 @@ final class AppModel {
         sets = []
         setIndex = 0
         objective = .bestMatch
+        page = 0
         isWorking = false
         isHunting = false
         statusLine = ""

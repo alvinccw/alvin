@@ -419,6 +419,7 @@ public struct OutfitBundle: Identifiable, Codable, Hashable, Sendable {
         pick.alternates = pool.filter { $0.id != offerID }
         pick.chosen = next
         var copy = self
+        copy.id = UUID()
         copy.pieces[index] = pick
         copy.recomputeTotals()
         let brands = Array(Set(copy.pieces.map(\.chosen.brand))).sorted()

@@ -77,6 +77,7 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(SizeMatch.matches(label: "Ｍ", slot: .top, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "大碼", slot: .top, size: size, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "270", slot: .shoes, size: size, shoeLabels: .cm))
+        XCTAssertTrue(SizeMatch.matches(label: "２７", slot: .shoes, size: size, shoeLabels: .cm))
         XCTAssertFalse(SizeMatch.matches(label: "250", slot: .shoes, size: size, shoeLabels: .cm))
         XCTAssertTrue(SizeMatch.matches(label: "F", slot: .accessory, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "F", slot: .top, size: size, shoeLabels: .us))
@@ -152,6 +153,25 @@ final class FormeCoreTests: XCTestCase {
             excluding: []
         )
         XCTAssertEqual(picks.first?.chosen.id, "navy")
+    }
+
+    func testInStockPieceStaysWhenItsColorIsOutsideThePalette() {
+        let plan = plan(allowed: [.navy, .white], base: .navy)
+        let picks = Composer.compose(
+            slotOffers: [.top: [sampleOffer(id: "red", title: "Oxford shirt", color: .red, price: 30)]],
+            plan: plan,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first?.chosen.id, "red")
+    }
+
+    func testShoeSizeFollowsTheShop() {
+        XCTAssertEqual(FitEngine.size(in: .cm, size: 9, from: .us, fit: .mens), 27)
+        XCTAssertEqual(FitEngine.size(in: .uk, size: 27, from: .cm, fit: .mens), 8)
+        XCTAssertEqual(FitEngine.size(in: .us, size: 9, from: .us, fit: .mens), 9)
     }
 
     func testBestMatchRepairsDownToTheBudget() {
@@ -247,7 +267,7 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(offers.count, 1)
         XCTAssertEqual(offers[0].sizeLabel, "9")
         XCTAssertEqual(offers[0].price, 98)
-        XCTAssertEqual(offers[0].productURL.absoluteString, "https://www.allbirds.com/products/mens-wool-runner")
+        XCTAssertEqual(offers[0].productURL.absoluteString, "https://www.allbirds.com/products/mens-wool-runner?variant=2")
         XCTAssertTrue(StockGate.buyable(offers[0]))
         XCTAssertFalse(TitleGate.allows("Oxford shirt pre-order", spec: spec(.top)))
     }
@@ -387,6 +407,7 @@ final class FormeCoreTests: XCTestCase {
             createdAt: Date()
         )
         let swapped = bundle.replacing(offerID: "b", in: .top)
+        XCTAssertNotEqual(swapped.id, bundle.id)
         XCTAssertEqual(swapped.total, 25)
         XCTAssertEqual(swapped.pieces[0].chosen.id, "b")
         XCTAssertEqual(swapped.pieces[0].alternates.first?.id, "a")

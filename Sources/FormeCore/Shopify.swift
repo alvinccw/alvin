@@ -93,9 +93,7 @@ enum ShopifyParser {
             return []
         }
         let handle = (product.handle ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        guard !handle.isEmpty,
-              let raw = URL(string: "https://\(domain)/products/\(handle)"),
-              let page = WebLink.page(raw) else { return [] }
+        guard !handle.isEmpty else { return [] }
         let brand = (product.vendor?.isEmpty == false ? product.vendor! : fallbackBrand)
         var offers: [Offer] = []
         for variant in product.variants ?? [] {
@@ -107,6 +105,7 @@ enum ShopifyParser {
             let compare = compareRaw > price + 0.009 ? compareRaw : nil
             let color = parts.color.isEmpty ? ColorFamily.detect(variant.title ?? "") : ColorFamily.detect(parts.color)
             let image = WebLink.image(variant.featuredImage?.src)
+            guard let page = productPage(domain: domain, handle: handle, variant: variant.id) else { continue }
             offers.append(Offer(
                 id: "\(domain)|\(handle)|\(variant.id ?? 0)|\(parts.size)|\(parts.color)",
                 productID: handle,
@@ -126,6 +125,18 @@ enum ShopifyParser {
             ))
         }
         return offers.filter(StockGate.buyable)
+    }
+
+    /// The product page opened on the size the store said was available.
+    static func productPage(domain: String, handle: String, variant: Int?) -> URL? {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = domain
+        components.path = "/products/\(handle)"
+        if let variant {
+            components.queryItems = [URLQueryItem(name: "variant", value: String(variant))]
+        }
+        return components.url.flatMap(WebLink.page)
     }
 
     static func offers(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) throws -> [Offer] {

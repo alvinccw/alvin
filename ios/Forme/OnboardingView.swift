@@ -8,16 +8,33 @@ struct OnboardingView: View {
     @State private var name = ""
     @State private var department: Department?
     @State private var shoeFit: ShoeFit = .mens
-    @State private var metric = true
+    @State private var metric: Bool
     @State private var heightCM = 170.0
     @State private var weightKG = 65.0
-    @State private var shoeSize = 9.0
-    @State private var shoeSystem: ShoeSystem = .us
+    @State private var shoeSize: Double
+    @State private var shoeSystem: ShoeSystem
     @State private var fit: FitPreference = .regular
     @State private var style: StyleID = .classic
     @State private var language = LanguageChoice.preferred()
-    @State private var marketID = LanguageChoice.suggestedMarket()
-    @State private var budget = Markets.market(id: LanguageChoice.suggestedMarket()).defaultBudget
+    @State private var marketID: String
+    @State private var budget: Double
+
+    init(model: AppModel) {
+        self.model = model
+        let market = Markets.market(id: LanguageChoice.suggestedMarket())
+        _marketID = State(initialValue: market.id)
+        _budget = State(initialValue: market.defaultBudget)
+        _shoeSystem = State(initialValue: market.shoeLabels)
+        let start: Double
+        switch market.shoeLabels {
+        case .eu: start = 42
+        case .cm: start = 26
+        case .uk: start = 8
+        case .us: start = 9
+        }
+        _shoeSize = State(initialValue: start)
+        _metric = State(initialValue: market.id != "us" && market.id != "ca")
+    }
 
     private let lastPage = 2
 
@@ -151,6 +168,10 @@ struct OnboardingView: View {
             ChoiceGrid(items: Array(FitPreference.allCases), title: { t($0.title) }, detail: { _ in nil }, isSelected: { $0 == fit }) { fit = $0 }
             StyleMenu(language: language, style: style) { style = $0 }
             ShopMenu(language: language, marketID: marketID) { item in
+                let fitScale = department?.shoeFit(keeping: shoeFit) ?? shoeFit
+                shoeSize = FitEngine.size(in: item.shoeLabels, size: shoeSize, from: shoeSystem, fit: fitScale)
+                shoeSize = min(max(shoeSize, item.shoeLabels.range.lowerBound), item.shoeLabels.range.upperBound)
+                shoeSystem = item.shoeLabels
                 budget = Markets.convertedBudget(budget, from: marketID, to: item.id)
                 marketID = item.id
             }

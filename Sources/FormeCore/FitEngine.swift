@@ -106,6 +106,17 @@ public enum FitEngine {
         }
     }
 
+    /// The same foot, written in another store's size system.
+    public static func size(in system: ShoeSystem, size: Double, from: ShoeSystem, fit: ShoeFit) -> Double {
+        let shoes = shoeEquivalents(size: size, system: from, fit: fit)
+        switch system {
+        case .us: return shoes.us
+        case .uk: return shoes.uk
+        case .eu: return shoes.eu
+        case .cm: return shoes.cm
+        }
+    }
+
     public static func shoeEquivalents(size: Double, system: ShoeSystem, fit: ShoeFit) -> (us: Double, uk: Double, eu: Double, cm: Double) {
         let us = usSize(from: size, system: system, fit: fit)
         switch fit {

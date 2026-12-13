@@ -10,13 +10,14 @@ enum Ranker {
         excluding: Set<String>,
         seed: Int = 0
     ) -> [Offer] {
-        var pool = offers.filter { offer in
+        let priced = offers.filter { offer in
             offer.currency == currency && StockGate.buyable(offer) && TitleGate.allows(offer.title, spec: spec)
         }
-        pool = pool.filter { offer in
+        var pool = priced.filter { offer in
             guard let family = offer.colorFamily else { return true }
             return plan.color.allowed.contains(family)
         }
+        if pool.isEmpty { pool = priced }
         var seen = Set<String>()
         pool = pool.filter { seen.insert($0.id).inserted }
         let fresh = pool.filter { !excluding.contains($0.productID) }
