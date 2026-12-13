@@ -120,14 +120,27 @@ enum SizeMatch {
         return waistScore(first, size)
     }
 
-    /// "30-32" is a waist range. "32x30" and "82x76" are waist and length.
+    /// "30-32" and "Relaxed 30-32" are a waist range. "32-30" and "32x30" are waist then length.
     private static func isWaistRange(_ label: String) -> Bool {
+        guard let pair = joinedPair(label, separators: "-–~"), pair.0 <= pair.1 else { return false }
         let text = label.lowercased()
-        if text.contains("x") || text.contains("×") || text.contains("/") { return false }
         if text.contains("inseam") || text.contains("length") || text.contains("丈") || text.contains("褲長") || text.contains("裤长") {
             return false
         }
-        return text.range(of: #"[0-9]\s*[-–~]\s*[0-9]"#, options: .regularExpression) != nil
+        return true
+    }
+
+    /// Two numbers joined by a separator. The letter x inside "Relaxed" does not count.
+    private static func joinedPair(_ label: String, separators: String) -> (Double, Double)? {
+        let set = separators.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined()
+        let pattern = "([0-9]+(?:\\.[0-9]+)?)\\s*[\(set)]\\s*([0-9]+(?:\\.[0-9]+)?)"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: label, range: NSRange(label.startIndex..., in: label)),
+              let left = Range(match.range(at: 1), in: label),
+              let right = Range(match.range(at: 2), in: label),
+              let first = Double(label[left]),
+              let second = Double(label[right]) else { return nil }
+        return (first, second)
     }
 
     private static func rangeScore(_ lhs: Double, _ rhs: Double, _ size: SizeProfile) -> Int? {
@@ -144,11 +157,11 @@ enum SizeMatch {
 
     /// The length in inches when the label prints one. A centimeter length is converted.
     private static func inseamInches(_ label: String, _ values: [Double]) -> Double? {
-        guard values.count >= 2 else { return nil }
+        guard values.count >= 2, !isWaistRange(label) else { return nil }
         let second = values[1]
         if second >= 26 && second <= 38 { return second }
         let text = label.lowercased()
-        let marked = text.contains("x") || text.contains("×") || text.contains("/")
+        let marked = joinedPair(label, separators: "x×/") != nil
             || text.contains("inseam") || text.contains("length") || text.contains("丈")
             || text.contains("褲長") || text.contains("裤长")
         guard marked, values[0] >= 55, second >= 60, second <= 95 else { return nil }
@@ -292,9 +305,14 @@ enum SizeMatch {
         return value
     }
 
-    /// Keep the size in 9EE, 8.5EE, 10EEE, 9D, and 4E. A width code such as 2E or 2A is not a size.
+    /// Keep the size in 9EE, 8.5EE, 10EEE, 9D, and 4E. A width beside it, as in 9 4E or 9/4E, is not a size.
     private static func stripWidths(_ label: String) -> String {
         var text = label.replacingOccurrences(
+            of: #"(?<=[0-9])(?:\s*/\s*|\s+)\b(?:[2-6][AE]+|E{2,4})\b"#,
+            with: "",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
             of: #"([0-9]+(?:\.[0-9]+)?)E{2,4}\b"#,
             with: "$1",
             options: .regularExpression

@@ -94,7 +94,14 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(SizeMatch.matches(label: "32x30", slot: .bottom, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "32x28", slot: .bottom, size: size, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "30-32", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "Relaxed 30-32", slot: .bottom, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "34-36", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "32-30", slot: .bottom, size: size, shoeLabels: .us))
+        var waist30 = ShopperProfile.sample
+        waist30.knownWaistInch = 30
+        let smallerWaist = FitEngine.make(waist30)
+        XCTAssertTrue(SizeMatch.matches(label: "30-32", slot: .bottom, size: smallerWaist, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "32-30", slot: .bottom, size: smallerWaist, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "82x85", slot: .bottom, size: size, shoeLabels: .cm))
         XCTAssertFalse(SizeMatch.matches(label: "82x68", slot: .bottom, size: size, shoeLabels: .cm))
         XCTAssertTrue(SizeMatch.matches(label: "79-85", slot: .bottom, size: size, shoeLabels: .cm))
@@ -113,6 +120,15 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(SizeMatch.matches(label: "2", slot: .shoes, size: ukTwo, shoeLabels: .uk))
         XCTAssertFalse(SizeMatch.matches(label: "9 2E", slot: .shoes, size: ukTwo, shoeLabels: .uk))
         XCTAssertFalse(SizeMatch.matches(label: "9 2A", slot: .shoes, size: ukTwo, shoeLabels: .uk))
+        var ukFour = ShopperProfile.sample
+        ukFour.shoeSystem = .uk
+        ukFour.shoeFit = .mens
+        ukFour.shoeSize = 4
+        let ukFourSize = FitEngine.make(ukFour)
+        XCTAssertFalse(SizeMatch.matches(label: "9 4E", slot: .shoes, size: ukFourSize, shoeLabels: .uk))
+        XCTAssertFalse(SizeMatch.matches(label: "9/4E", slot: .shoes, size: ukFourSize, shoeLabels: .uk))
+        XCTAssertTrue(SizeMatch.matches(label: "9 4E", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "9/4E", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "9D", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
         var four = ShopperProfile.sample
         four.department = .womens
