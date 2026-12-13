@@ -18,40 +18,11 @@ struct TodayView: View {
                         working
                     }
                     if let bundle = model.bundle, !bundle.pieces.isEmpty {
-                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode) { slot in
+                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode, actions: { outfitActions }) { slot in
                             swapping = slot
                         }
                         .id(bundle.id)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        HStack(spacing: 12) {
-                            Button(action: model.refresh) {
-                                Text(L10n.text("Another", model.languageCode))
-                                    .font(FormeFont.sans(15, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 48)
-                                    .background(FormeColor.card)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
-                            }
-                            .buttonStyle(FormePress())
-                            .disabled(model.isWorking)
-                            Button {
-                                model.saveCurrent()
-                                savePulse += 1
-                            } label: {
-                                Text(saved ? L10n.text("Saved", model.languageCode) : L10n.text("Save", model.languageCode))
-                                    .font(FormeFont.sans(15, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 48)
-                                    .background(FormeColor.ink)
-                                    .foregroundStyle(FormeColor.paper)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .buttonStyle(FormePress())
-                            .disabled(saved)
-                            .opacity(saved ? 0.55 : 1)
-                            .sensoryFeedback(.success, trigger: savePulse)
-                        }
                     } else if let bundle = model.bundle, !model.isWorking {
                         Text(bundle.notice.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Nothing in your size was in stock.", model.languageCode))
                             .font(FormeFont.sans(16))
@@ -96,6 +67,39 @@ struct TodayView: View {
     private var saved: Bool {
         guard let id = model.bundle?.id else { return false }
         return model.saved.contains { $0.id == id }
+    }
+
+    private var outfitActions: some View {
+        HStack(spacing: 12) {
+            Button(action: model.refresh) {
+                Text(L10n.text("Another", model.languageCode))
+                    .font(FormeFont.sans(15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(FormeColor.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
+            }
+            .buttonStyle(FormePress())
+            .disabled(model.isWorking)
+            Button {
+                model.saveCurrent()
+                savePulse += 1
+            } label: {
+                Text(saved ? L10n.text("Saved", model.languageCode) : L10n.text("Save", model.languageCode))
+                    .font(FormeFont.sans(15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(FormeColor.ink)
+                    .foregroundStyle(FormeColor.paper)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(FormePress())
+            .disabled(saved)
+            .opacity(saved ? 0.55 : 1)
+            .sensoryFeedback(.success, trigger: savePulse)
+        }
+        .padding(.top, 8)
     }
 
     private var header: some View {

@@ -37,6 +37,10 @@ struct LookBoard: View {
             Text(L10n.text(pick.slot.title, language))
                 .font(FormeFont.sans(12, weight: .semibold))
                 .foregroundStyle(FormeColor.muted)
+            Text(pick.chosen.sizeLabel)
+                .font(FormeFont.sans(12))
+                .foregroundStyle(FormeColor.ink)
+                .lineLimit(1)
         }
     }
 
@@ -141,12 +145,29 @@ private func swatch(_ offer: Offer) -> Color {
     return FormeSwatch.color(family)
 }
 
-struct LookBody: View {
+struct LookBody<Actions: View>: View {
     var bundle: OutfitBundle
     var allowsSwap: Bool
     var savedCopy: Bool
     var language: String = "en"
+    var actions: Actions
     var onSwap: (GarmentSlot) -> Void
+
+    init(
+        bundle: OutfitBundle,
+        allowsSwap: Bool,
+        savedCopy: Bool,
+        language: String = "en",
+        @ViewBuilder actions: () -> Actions,
+        onSwap: @escaping (GarmentSlot) -> Void
+    ) {
+        self.bundle = bundle
+        self.allowsSwap = allowsSwap
+        self.savedCopy = savedCopy
+        self.language = language
+        self.actions = actions()
+        self.onSwap = onSwap
+    }
 
     @Environment(\.openURL) private var openURL
 
@@ -169,9 +190,16 @@ struct LookBody: View {
                         .font(FormeFont.sans(15, weight: .semibold))
                         .foregroundStyle(FormeColor.sale)
                 }
-                Text(budgetLine)
-                    .font(FormeFont.sans(15))
-                    .foregroundStyle(bundle.overBudget ? FormeColor.accent : FormeColor.muted)
+                if bundle.missing.isEmpty {
+                    Text(budgetLine)
+                        .font(FormeFont.sans(15))
+                        .foregroundStyle(bundle.overBudget ? FormeColor.accent : FormeColor.muted)
+                }
+                if !bundle.sourceLine.isEmpty {
+                    Text(bundle.sourceLine)
+                        .font(FormeFont.sans(15))
+                        .foregroundStyle(FormeColor.muted)
+                }
                 if savedCopy {
                     Text(savedPriceLine)
                         .font(FormeFont.sans(13))
@@ -187,6 +215,8 @@ struct LookBody: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .formeCard()
             }
+
+            actions
 
             ForEach(shownPieces) { pick in
                 let worn = Set(shownPieces.filter { $0.slot != pick.slot }.map(\.chosen.productID))
@@ -240,6 +270,25 @@ struct LookBody: View {
     }
 }
 
+extension LookBody where Actions == EmptyView {
+    init(
+        bundle: OutfitBundle,
+        allowsSwap: Bool,
+        savedCopy: Bool,
+        language: String = "en",
+        onSwap: @escaping (GarmentSlot) -> Void
+    ) {
+        self.init(
+            bundle: bundle,
+            allowsSwap: allowsSwap,
+            savedCopy: savedCopy,
+            language: language,
+            actions: { EmptyView() },
+            onSwap: onSwap
+        )
+    }
+}
+
 struct PieceCard: View {
     var offer: Offer
     var slotTitle: String
@@ -258,7 +307,7 @@ struct PieceCard: View {
                     .textCase(.uppercase)
                     .tracking(0.5)
                 Text(offer.title)
-                    .font(FormeFont.display(22))
+                    .font(FormeFont.sans(17, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(meta)
                     .font(FormeFont.sans(14))
