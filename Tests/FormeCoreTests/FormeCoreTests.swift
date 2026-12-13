@@ -117,6 +117,38 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(SizeMatch.matches(label: "39", slot: .shoes, size: eu, shoeLabels: .eu))
         XCTAssertTrue(SizeMatch.matches(label: "38", slot: .shoes, size: eu, shoeLabels: .eu))
         XCTAssertFalse(SizeMatch.matches(label: "37", slot: .shoes, size: eu, shoeLabels: .eu))
+        XCTAssertTrue(SizeMatch.matches(label: "9EE", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
+        var half = ShopperProfile.sample
+        half.shoeSize = 8.5
+        XCTAssertTrue(SizeMatch.matches(label: "8.5EE", slot: .shoes, size: FitEngine.make(half), shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "8.5EE", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
+        var ten = ShopperProfile.sample
+        ten.shoeSize = 10
+        XCTAssertTrue(SizeMatch.matches(label: "10EEE", slot: .shoes, size: FitEngine.make(ten), shoeLabels: .us))
+    }
+
+    func testBothDepartmentsTreatEachSizeAsARealMatch() {
+        var profile = ShopperProfile.sample
+        profile.department = .all
+        profile.heightCM = 170
+        profile.weightKG = 65.4
+        profile.fit = .regular
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(SizeMatch.distance(label: "S", slot: .top, size: size, shoeLabels: .us), 0)
+        XCTAssertEqual(SizeMatch.distance(label: "M", slot: .top, size: size, shoeLabels: .us), 0)
+        let picks = Composer.compose(
+            slotOffers: [.top: [
+                sampleOffer(id: "women", title: "Oxford shirt", color: .navy, price: 40, sizeLabel: "M"),
+                sampleOffer(id: "men", title: "Oxford shirt", color: .navy, price: 20, sizeLabel: "S"),
+            ]],
+            plan: plan(allowed: [.navy, .white], base: .navy),
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: [],
+            size: size
+        )
+        XCTAssertEqual(picks.first?.chosen.id, "men")
     }
 
     func testTheWornSizeBeatsACheaperBackup() {
@@ -861,6 +893,16 @@ final class FormeCoreTests: XCTestCase {
         )
         XCTAssertEqual(flagged.map(\.colorName), ["黑色"])
         XCTAssertFalse(flagged[0].lowStock)
+        let skippedNull = HongKongParser.offers(
+            detail: Data(hongKongNullJSON.utf8),
+            product: listings[0],
+            language: "zh_HK",
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .cm,
+            department: .mens
+        )
+        XCTAssertEqual(Set(skippedNull.map(\.colorName)), Set(["白色", "黑色"]))
     }
 
     func testSeveralSetsUseDifferentProducts() {
@@ -1196,6 +1238,13 @@ private let hongKongFlagJSON = """
 {"productId":"sku-b","enabledFlag":"Y","sizeText":"M","style":"白色","varyPrice":149,"stock":"Y"},
 {"productId":"sku-c","enabledFlag":"Y","sizeText":"M","style":"灰色","varyPrice":149,"stock":"N"}
 ]},"stockInfo":{"skuStocks":{"sku-a":"Y","sku-b":0}}}]}
+"""
+
+private let hongKongNullJSON = """
+{"success":true,"resp":[{"spuInfo":{"rows":[
+{"productId":"sku-a","enabledFlag":"Y","sizeText":"M","style":"黑色","varyPrice":149},
+{"productId":"sku-b","enabledFlag":"Y","sizeText":"M","style":"白色","varyPrice":149,"stock":null,"stockNum":2}
+]},"stockInfo":{"skuStocks":{"sku-a":{"quantity":null,"available":4}}}}]}
 """
 
 private let shopifyProductJS = """

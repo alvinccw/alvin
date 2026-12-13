@@ -345,6 +345,8 @@ public struct ShopperProfile: Codable, Hashable, Sendable {
 
 public struct SizeProfile: Hashable, Sendable {
     public var letters: [String]
+    /// The size each department actually wears. A later letter in `letters` can be only a backup.
+    public var primaryLetters: [String]
     public var waistInches: [Int]
     public var inseamInches: Int
     public var shoeUS: Double

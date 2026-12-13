@@ -43,12 +43,14 @@ public enum FitEngine {
     /// This is an estimate. A known size on the profile replaces it.
     public static func make(_ profile: ShopperProfile) -> SizeProfile {
         let departments: [Department] = profile.department == .all ? [.womens, .mens] : [profile.department]
+        var primaries: [Int] = []
         var indexes: [Int] = []
         var waistIndexes: [(Department, Int)] = []
         for department in departments {
             let primary: Int
             if let known = profile.knownTopSize, let knownIndex = Letters.index(of: known) {
                 primary = knownIndex
+                primaries.append(knownIndex)
                 indexes.append(knownIndex)
                 if profile.fit != .regular {
                     let step = profile.fit.shift > 0 ? 1 : -1
@@ -58,6 +60,7 @@ public enum FitEngine {
                 let bmi = bmi(heightCM: profile.heightCM, weightKG: profile.weightKG)
                 let estimated = baseIndex(bmi: bmi, department: department) + heightAdjust(profile.heightCM, department)
                 primary = estimated + profile.fit.shift
+                primaries.append(primary)
                 indexes.append(primary)
                 if profile.fit != .regular {
                     indexes.append(estimated)
@@ -67,6 +70,7 @@ public enum FitEngine {
         }
 
         let letters = unique(indexes.map { Letters.name($0) })
+        let primaryLetters = unique(primaries.map { Letters.name($0) })
         let waists = waistInches(pairs: waistIndexes, profile: profile)
         let inseam = inseamInches(heightCM: profile.heightCM)
         let shoes = shoeEquivalents(size: profile.shoeSize, system: profile.shoeSystem, fit: profile.shoeFit)
@@ -79,6 +83,7 @@ public enum FitEngine {
         )
         return SizeProfile(
             letters: letters,
+            primaryLetters: primaryLetters,
             waistInches: waists,
             inseamInches: inseam,
             shoeUS: shoes.us,

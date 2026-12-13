@@ -13,14 +13,14 @@ enum SizeMatch {
         if isOneSize(trimmed) { return slot == .accessory ? 0 : nil }
         switch slot {
         case .top, .outerwear, .dress:
-            return letterDistance(trimmed, size.letters)
+            return letterDistance(trimmed, size)
         case .bottom:
             if waistNumberPresent(trimmed) { return waistDistance(trimmed, size) }
-            return letterDistance(trimmed, size.letters)
+            return letterDistance(trimmed, size)
         case .shoes:
             return shoeDistance(trimmed, size, shoeLabels)
         case .accessory:
-            if let letter = letterDistance(trimmed, size.letters) { return letter }
+            if let letter = letterDistance(trimmed, size) { return letter }
             if let shoe = shoeDistance(trimmed, size, shoeLabels) { return shoe }
             if extractedLetters(trimmed).isEmpty && numbers(in: trimmed).isEmpty { return 0 }
             return nil
@@ -61,9 +61,21 @@ enum SizeMatch {
         return ["ONESIZE", "ONE-SIZE", "OS", "FREE", "FREESIZE", "UNISEXSIZE", "均碼", "フリー", "均码"].contains(text)
     }
 
-    private static func letterDistance(_ label: String, _ letters: [String]) -> Int? {
-        let ranks = extractedLetters(label).compactMap { letters.firstIndex(of: $0) }
-        return ranks.min()
+    /// A letter either department wears is an equal match. Only a size kept as a backup ranks lower.
+    private static func letterDistance(_ label: String, _ size: SizeProfile) -> Int? {
+        var best: Int?
+        for letter in extractedLetters(label) {
+            let rank: Int?
+            if size.primaryLetters.contains(letter) {
+                rank = 0
+            } else if size.letters.contains(letter) {
+                rank = 1
+            } else {
+                rank = nil
+            }
+            if let rank { best = min(best ?? rank, rank) }
+        }
+        return best
     }
 
     static func extractedLetters(_ label: String) -> [String] {
@@ -119,7 +131,9 @@ enum SizeMatch {
             return nil
         }
         if value <= 20, let letter = dressLetter(Int(value.rounded())) {
-            return size.letters.firstIndex(of: letter)
+            if size.primaryLetters.contains(letter) { return 0 }
+            if size.letters.contains(letter) { return 1 }
+            return nil
         }
         return nil
     }
@@ -240,8 +254,19 @@ enum SizeMatch {
         return value
     }
 
+    /// Drop a width such as 2E or EE, and keep the size in 9EE, 8.5EE, and 10EEE.
     private static func stripWidths(_ label: String) -> String {
-        label.replacingOccurrences(of: #"\b[0-9]+E+\b"#, with: " ", options: .regularExpression)
+        var text = label.replacingOccurrences(
+            of: #"\b(?:[2-4]E+|E{2,4})\b"#,
+            with: " ",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: #"([0-9]+(?:\.[0-9]+)?)E+\b"#,
+            with: "$1",
+            options: .regularExpression
+        )
+        return text
     }
 
     private static func shoeSystem(_ token: String?) -> ShoeSystem? {

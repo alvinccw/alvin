@@ -139,7 +139,7 @@ enum HongKongParser {
                 }
             }
             if reading == nil {
-                reading = counted(row["stock"] ?? row["stockNum"] ?? row["quantity"] ?? row["availableStock"])
+                reading = counted(present(row["stock"], row["stockNum"], row["quantity"], row["availableStock"]))
             }
             let low: Bool
             switch reading {
@@ -229,11 +229,20 @@ enum HongKongParser {
         case available
     }
 
+    /// JSON null is an absent field, so the next stock field can still hold the count.
+    private static func present(_ values: Any?...) -> Any? {
+        for value in values {
+            guard let value, !(value is NSNull) else { continue }
+            return value
+        }
+        return nil
+    }
+
     /// A number is a count. Y means the size is for sale and the store did not publish a count.
     private static func counted(_ value: Any?) -> CountedStock? {
         guard let value, !(value is NSNull) else { return nil }
         if let dict = value as? [String: Any] {
-            return counted(dict["quantity"] ?? dict["qty"] ?? dict["stock"] ?? dict["available"] ?? dict["amount"])
+            return counted(present(dict["quantity"], dict["qty"], dict["stock"], dict["available"], dict["amount"]))
         }
         if let amount = number(value) {
             if value is String, string(value)?.uppercased() == "Y" { return .available }
