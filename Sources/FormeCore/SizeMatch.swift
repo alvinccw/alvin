@@ -21,7 +21,7 @@ enum SizeMatch {
 
     static func isOneSize(_ label: String) -> Bool {
         let text = label.uppercased().replacingOccurrences(of: " ", with: "")
-        return ["ONESIZE", "ONE-SIZE", "OS", "FREE", "FREESIZE", "F", "UNI", "UNISEXSIZE", "均碼", "フリー"].contains(text)
+        return ["ONESIZE", "ONE-SIZE", "OS", "FREE", "FREESIZE", "UNISEXSIZE", "均碼", "フリー", "均码"].contains(text)
     }
 
     private static func letterMatch(_ label: String, _ letters: [String]) -> Bool {
@@ -121,6 +121,8 @@ enum TitleGate {
         let hay = title.lowercased()
         let kids = ["kids", "baby", "toddler", "infant", "キッズ", "ベビー", "enfants", "男孩", "女孩", "兒童", "儿童", "男童", "女童", "幼児", "幼儿"]
         if kids.contains(where: { hay.contains($0) }) { return false }
+        let notForSale = ["pre-order", "preorder", "coming soon", "sold out", "out of stock", "預購", "预购", "即将上市", "予約", "売り切れ", "售罄"]
+        if notForSale.contains(where: { hay.contains($0) }) { return false }
         for term in spec.exclude {
             guard containsWord(hay, term) else { continue }
             if rescued(hay, term: term, slot: spec.slot) { continue }

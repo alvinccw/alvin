@@ -48,17 +48,86 @@ struct ShopifyClient: Sendable {
             URLQueryItem(name: "resources[limit]", value: "8"),
         ]
         guard let url = components.url else { return (false, []) }
+        let handles: [String]
         do {
             let data = try await http.data(FormeHTTP.request(url: url, clientID: nil, timeout: 4))
-            let offers = try ShopifyParser.offers(from: data, domain: domain, fallbackBrand: brand, slot: slot, size: size)
-            return (true, offers)
+            handles = ShopifyParser.handles(from: data, slot: slot)
         } catch {
             return (false, [])
         }
+        var offers: [Offer] = []
+        for handle in handles.prefix(3) {
+            guard let page = URL(string: "https://\(domain)/products/\(handle).js") else { continue }
+            do {
+                let data = try await http.data(FormeHTTP.request(url: page, clientID: nil, timeout: 8))
+                offers.append(contentsOf: ShopifyParser.confirmed(from: data, domain: domain, fallbackBrand: brand, slot: slot, size: size))
+            } catch {
+                continue
+            }
+        }
+        return (true, offers)
     }
 }
 
 enum ShopifyParser {
+    static func handles(from data: Data, slot: GarmentSlot) -> [String] {
+        guard let decoded = try? JSONDecoder().decode(SHSuggest.self, from: data) else { return [] }
+        var seen = Set<String>()
+        return (decoded.resources?.results?.products ?? []).compactMap { product in
+            if product.available == false { return nil }
+            let title = product.title ?? ""
+            guard TitleGate.allows(title, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
+                return nil
+            }
+            let safe = (product.handle ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+            guard !safe.isEmpty, seen.insert(safe).inserted else { return nil }
+            return safe
+        }
+    }
+
+    /// `product.js` is the store's own variant list. A size is kept only when that variant is available.
+    static func confirmed(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) -> [Offer] {
+        guard let product = try? JSONDecoder().decode(SHProductPage.self, from: data) else { return [] }
+        let title = product.title ?? ""
+        guard TitleGate.allows(title, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
+            return []
+        }
+        let handle = (product.handle ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        guard !handle.isEmpty,
+              let raw = URL(string: "https://\(domain)/products/\(handle)"),
+              let page = WebLink.page(raw) else { return [] }
+        let brand = (product.vendor?.isEmpty == false ? product.vendor! : fallbackBrand)
+        var offers: [Offer] = []
+        for variant in product.variants ?? [] {
+            guard variant.available == true else { continue }
+            let parts = sizeAndColor(variant, options: product.options ?? [])
+            guard SizeMatch.matches(label: parts.size, slot: slot, size: size, shoeLabels: .us) else { continue }
+            guard let price = variant.price?.dollars, price > 0, price < 2000 else { continue }
+            let compareRaw = variant.compareAt?.dollars ?? 0
+            let compare = compareRaw > price + 0.009 ? compareRaw : nil
+            let color = parts.color.isEmpty ? ColorFamily.detect(variant.title ?? "") : ColorFamily.detect(parts.color)
+            let image = WebLink.image(variant.featuredImage?.src)
+            offers.append(Offer(
+                id: "\(domain)|\(handle)|\(variant.id ?? 0)|\(parts.size)|\(parts.color)",
+                productID: handle,
+                title: title,
+                brand: brand,
+                slot: slot,
+                colorName: parts.color,
+                colorFamily: color,
+                sizeLabel: parts.size,
+                price: price,
+                compareAt: compare,
+                currency: "USD",
+                imageURL: image,
+                productURL: page,
+                lowStock: false,
+                rating: nil
+            ))
+        }
+        return offers.filter(StockGate.buyable)
+    }
+
     static func offers(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) throws -> [Offer] {
         let decoded = try JSONDecoder().decode(SHSuggest.self, from: data)
         let products = decoded.resources?.results?.products ?? []
@@ -103,16 +172,24 @@ enum ShopifyParser {
         return offers
     }
 
+    private static func sizeAndColor(_ variant: SHPageVariant, options: [SHOption]) -> (size: String, color: String) {
+        sizeAndColor(option1: variant.option1, option2: variant.option2, option3: variant.option3, title: variant.title, options: options)
+    }
+
     private static func sizeAndColor(_ variant: SHVariant, options: [SHOption]) -> (size: String, color: String) {
+        sizeAndColor(option1: variant.option1, option2: variant.option2, option3: variant.option3, title: variant.title, options: options)
+    }
+
+    private static func sizeAndColor(option1: String?, option2: String?, option3: String?, title: String?, options: [SHOption]) -> (size: String, color: String) {
         func value(_ index: Int) -> String {
             switch index {
-            case 0: variant.option1 ?? ""
-            case 1: variant.option2 ?? ""
-            case 2: variant.option3 ?? ""
+            case 0: option1 ?? ""
+            case 1: option2 ?? ""
+            case 2: option3 ?? ""
             default: ""
             }
         }
-        var size = variant.title ?? ""
+        var size = title ?? ""
         var color = ""
         if options.isEmpty { return (size, color) }
         for (index, option) in options.enumerated() {
@@ -185,6 +262,56 @@ private struct SHVariant: Decodable {
 
 private struct SHOption: Decodable {
     var name: String?
+}
+
+private struct SHProductPage: Decodable {
+    var title: String?
+    var handle: String?
+    var vendor: String?
+    var options: [SHOption]?
+    var variants: [SHPageVariant]?
+}
+
+private struct SHPageVariant: Decodable {
+    var id: Int?
+    var title: String?
+    var available: Bool?
+    var price: ShopifyCents?
+    var compareAt: ShopifyCents?
+    var option1: String?
+    var option2: String?
+    var option3: String?
+    var featuredImage: SHPageImage?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, available, price, option1, option2, option3
+        case compareAt = "compare_at_price"
+        case featuredImage = "featured_image"
+    }
+}
+
+private struct SHPageImage: Decodable {
+    var src: String?
+}
+
+/// Shopify's product.js prices are integer cents.
+private struct ShopifyCents: Decodable {
+    var dollars: Double
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw: Double
+        if let number = try? container.decode(Double.self) {
+            raw = number
+        } else if let text = try? container.decode(String.self) {
+            raw = Double(text.filter { $0.isNumber || $0 == "." || $0 == "-" }) ?? 0
+        } else if container.decodeNil() {
+            raw = 0
+        } else {
+            raw = 0
+        }
+        dollars = raw / 100
+    }
 }
 
 struct FlexDouble: Decodable {

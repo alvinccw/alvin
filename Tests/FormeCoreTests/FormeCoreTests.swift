@@ -212,14 +212,26 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(offers[0].productURL.host, "www.allbirds.com")
     }
 
-    func testHongKongLinksIncludeZalora() {
+    func testOutfitsDoNotCarrySearchLinks() {
         let market = Markets.market(id: "hk")
         XCTAssertEqual(market.fallbackID, "sg")
-        let titles = Markets.compareLinks(for: market, phrase: "oxford shirt").map(\.title)
-        XCTAssertTrue(titles.contains("Google Shopping"))
-        XCTAssertTrue(titles.contains("Zalora"))
-        XCTAssertTrue(titles.contains("Uniqlo"))
-        XCTAssertTrue(titles.contains("H&M"))
+        XCTAssertTrue(Markets.compareLinks(for: market, phrase: "oxford shirt").isEmpty)
+    }
+
+    func testShopifyPageKeepsOnlyTheAvailableSize() {
+        let offers = ShopifyParser.confirmed(
+            from: Data(shopifyProductJS.utf8),
+            domain: "www.allbirds.com",
+            fallbackBrand: "Allbirds",
+            slot: .shoes,
+            size: FitEngine.make(.sample)
+        )
+        XCTAssertEqual(offers.count, 1)
+        XCTAssertEqual(offers[0].sizeLabel, "9")
+        XCTAssertEqual(offers[0].price, 98)
+        XCTAssertEqual(offers[0].productURL.absoluteString, "https://www.allbirds.com/products/mens-wool-runner")
+        XCTAssertTrue(StockGate.buyable(offers[0]))
+        XCTAssertFalse(TitleGate.allows("Oxford shirt pre-order", spec: spec(.top)))
     }
 
     func testDressShoesAndBeltedCoatsStayInTheSearch() {
@@ -766,6 +778,13 @@ private let hongKongDetailJSON = """
 {"productId":"sku-m","enabledFlag":"Y","sizeText":"M","style":"黑色","price":149,"varyPrice":149},
 {"productId":"sku-l","enabledFlag":"Y","sizeText":"L","style":"黑色","price":149,"varyPrice":149}
 ]},"stockInfo":{"skuStocks":{"sku-s":0,"sku-m":4,"sku-l":2}}}]}
+"""
+
+private let shopifyProductJS = """
+{"title":"Men's Wool Runner","handle":"mens-wool-runner","vendor":"Allbirds","options":[{"name":"Size"}],"variants":[
+{"id":1,"title":"8","available":false,"price":9800,"option1":"8"},
+{"id":2,"title":"9","available":true,"price":9800,"option1":"9","featured_image":{"src":"https://cdn.shopify.com/runner.jpg"}}
+]}
 """
 
 private let shopifyJSON = """

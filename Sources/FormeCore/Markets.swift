@@ -84,49 +84,10 @@ public enum Markets {
     }
 
     public static func compareLinks(for market: Market, phrase: String) -> [WebCompare] {
-        let query = QueryEscape.encode(phrase)
-        var links: [WebCompare] = []
-        if let url = URL(string: "https://www.google.com/search?tbm=shop&hl=en&gl=\(market.googleRegion)&q=\(query)") {
-            links.append(WebCompare(title: "Google Shopping", url: url))
-        }
-        if let front = market.uniqlo,
-           let url = URL(string: "https://www.uniqlo.com/\(front.country)/\(front.language)/search?q=\(query)") {
-            links.append(WebCompare(title: "Uniqlo", url: url))
-        }
-        if let url = URL(string: "https://www.asos.com/search/?q=\(query)") {
-            links.append(WebCompare(title: "ASOS", url: url))
-        }
-        if let host = amazonHosts[market.id], let url = URL(string: "https://\(host)/s?k=\(query)") {
-            links.append(WebCompare(title: "Amazon", url: url))
-        }
-        if let host = zaloraHosts[market.id], let url = URL(string: "https://\(host)/catalog/?q=\(query)") {
-            links.append(WebCompare(title: "Zalora", url: url))
-        }
-        if let path = zaraPaths[market.id], let url = URL(string: "https://www.zara.com/\(path)/search?searchTerm=\(query)") {
-            links.append(WebCompare(title: "Zara", url: url))
-        }
-        if let path = hmPaths[market.id], let url = URL(string: "https://www2.hm.com/\(path)/search-results.html?q=\(query)") {
-            links.append(WebCompare(title: "H&M", url: url))
-        }
-        return links
+        _ = market
+        _ = phrase
+        return []
     }
-
-    private static let amazonHosts = [
-        "us": "www.amazon.com", "uk": "www.amazon.co.uk", "de": "www.amazon.de",
-        "fr": "www.amazon.fr", "jp": "www.amazon.co.jp", "au": "www.amazon.com.au",
-        "ca": "www.amazon.ca", "sg": "www.amazon.sg",
-    ]
-    private static let zaloraHosts = [
-        "sg": "www.zalora.sg", "my": "www.zalora.com.my", "hk": "www.zalora.com.hk",
-    ]
-    private static let zaraPaths = [
-        "us": "us/en", "uk": "uk/en", "hk": "hk/en", "sg": "sg/en", "ca": "ca/en",
-        "au": "au/en", "fr": "fr/en", "de": "de/en", "jp": "jp/en", "kr": "kr/en", "my": "my/en",
-    ]
-    private static let hmPaths = [
-        "us": "en_us", "uk": "en_gb", "sg": "en_sg", "hk": "en_hk", "au": "en_au",
-        "ca": "en_ca", "fr": "fr_fr", "de": "de_de", "my": "en_asia1",
-    ]
 
     private static func make(
         _ id: String,

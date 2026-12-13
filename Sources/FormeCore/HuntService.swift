@@ -137,7 +137,7 @@ public actor HuntService {
             notice: notice,
             missing: missing,
             sourceLine: sourceLine,
-            compareLinks: Markets.compareLinks(for: asked, phrase: plan.searchPhrase),
+            compareLinks: [],
             marketName: Markets.displayName(shopped, language: language),
             shoppedMarketID: shopped.id,
             createdAt: Date()

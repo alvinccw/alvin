@@ -4,7 +4,7 @@ public enum Speech {
     static func line(_ key: Key, language: String) -> String {
         switch key {
         case .nothingInStock:
-            return phrase("Nothing in your size was in stock. The links below search the rest of the web.", language)
+            return phrase("Nothing in your size was in stock.", language)
         case .noStore:
             return phrase("No store confirmed stock for this search.", language)
         }
@@ -53,10 +53,10 @@ public enum Speech {
         let simplified = code.hasPrefix("zh-hans") || code.hasPrefix("zh-cn")
         let japanese = code.hasPrefix("ja")
         let table: [String: (String, String, String)] = [
-            "Nothing in your size was in stock. The links below search the rest of the web.": (
-                "你的尺碼沒有現貨。下面的連結會到其他網站搜尋同樣的衣服。",
-                "你的尺码没有现货。下面的链接会到其他网站搜索同样的衣服。",
-                "あなたのサイズの在庫がありません。下のリンクで他の店を探せます。"
+            "Nothing in your size was in stock.": (
+                "你的尺碼沒有現貨。",
+                "你的尺码没有现货。",
+                "あなたのサイズの在庫がありません。"
             ),
             "No store confirmed stock for this search.": (
                 "這次搜尋沒有商店確認有貨。",
