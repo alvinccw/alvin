@@ -457,12 +457,16 @@ enum TitleGate {
         return blocked.contains { containsScript(title, $0) }
     }
 
-    /// "Jumper Dress" and "Denim Jumper" are dresses. "Dress shirt" is a shirt.
+    /// "Jumper Dress" and "Denim Jumper" are dresses. "Dress Oxford Shirt" and "Dress Button-Down" are shirts.
     private static func dressCut(_ title: String) -> Bool {
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
+        let tops: Set<String> = [
+            "shirt", "shirts", "oxford", "polo", "button", "tee", "blouse",
+            "sweater", "sweaters", "knit", "knits", "henley", "top", "tops",
+        ]
         if let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) {
-            let next = tokens.dropFirst(dressAt + 1).first
-            if next != "shirt" && next != "shirts" { return true }
+            let later = tokens.dropFirst(dressAt + 1)
+            if !later.contains(where: { tops.contains($0) }) { return true }
         }
         let jumper = tokens.contains { $0 == "jumper" || $0 == "jumpers" }
         let denim = tokens.contains("denim")
