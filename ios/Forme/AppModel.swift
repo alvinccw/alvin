@@ -87,10 +87,13 @@ final class AppModel {
         let clean = Self.opened(profile)
         self.profile = clean
         FormeStore.save(profile: clean)
+        seed = 0
     }
 
     func select(occasion: Occasion) {
+        guard occasion != self.occasion else { return }
         self.occasion = occasion
+        seed = 0
         Task { await dress(excluding: []) }
     }
 
@@ -101,6 +104,11 @@ final class AppModel {
 
     func refresh() {
         Task { await anotherLook() }
+    }
+
+    /// Ask the stores again for this occasion. Another still walks outfits already found.
+    func reloadStock() async {
+        await dress(excluding: [])
     }
 
     func anotherLook() async {

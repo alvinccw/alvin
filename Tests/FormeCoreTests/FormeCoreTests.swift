@@ -261,6 +261,36 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(picks.reduce(0) { $0 + $1.chosen.price }, 110)
     }
 
+    func testOneProductIsNotWornTwice() {
+        var look = plan(allowed: [.navy, .black], base: .navy)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "shirt", productID: "same", title: "Oxford shirt", color: .navy, price: 30)],
+                .shoes: [
+                    sampleOffer(id: "same-shoe", productID: "same", title: "Leather shoes", slot: .shoes, color: .black, price: 40),
+                    sampleOffer(id: "other-shoe", productID: "other", title: "Leather shoes", slot: .shoes, color: .black, price: 45),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.productID, "same")
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.productID, "other")
+    }
+
+    func testACompleteOutfitIsShownBeforeAPartialOne() {
+        let shirt = SlotPick(slot: .top, chosen: sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 30), alternates: [])
+        let pants = SlotPick(slot: .bottom, chosen: sampleOffer(id: "pants", title: "Chino pants", slot: .bottom, color: .navy, price: 30), alternates: [])
+        let shoes = SlotPick(slot: .shoes, chosen: sampleOffer(id: "shoes", title: "Leather shoes", slot: .shoes, color: .black, price: 40), alternates: [])
+        let ordered = Composer.preferComplete([[shirt], [shirt, pants, shoes]], dressRequested: false)
+        XCTAssertEqual(ordered.first?.map(\.slot), [.top, .bottom, .shoes])
+        XCTAssertEqual(ordered.count, 2)
+    }
+
     func testShoesPreferANeutralOverTheAccent() {
         var look = plan(allowed: [.navy, .pink, .black, .white], base: .navy, accent: .pink)
         look.slots = [spec(.top), spec(.shoes)]

@@ -70,7 +70,7 @@ public actor HuntService {
             avoiding: avoiding,
             openSet: openSet
         )
-        let groups = sets.isEmpty ? [[SlotPick]()] : sets
+        let groups = sets.isEmpty ? [[SlotPick]()] : Composer.preferComplete(sets, dressRequested: dressSpec)
         return groups.map { picks in
             self.bundle(
                 picks: picks,

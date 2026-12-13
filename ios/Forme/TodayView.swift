@@ -48,6 +48,8 @@ struct TodayView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(FormePress())
+                            .disabled(saved)
+                            .opacity(saved ? 0.55 : 1)
                             .sensoryFeedback(.success, trigger: savePulse)
                         }
                     } else if let bundle = model.bundle, !model.isWorking {
@@ -78,7 +80,7 @@ struct TodayView: View {
             }
             .background(FormeColor.paper)
             .sensoryFeedback(.selection, trigger: model.setIndex)
-            .refreshable { await model.anotherLook() }
+            .refreshable { await model.reloadStock() }
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $swapping) { slot in
                 if let pick = model.bundle?.pieces.first(where: { $0.slot == slot }) {

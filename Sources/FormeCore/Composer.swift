@@ -102,6 +102,7 @@ enum Composer {
         seed: Int = 0
     ) -> [SlotPick] {
         var chosenColors: [ColorFamily] = []
+        var taken = Set<String>()
         var picks: [SlotPick] = []
         for spec in activeSlots(plan: plan, slotOffers: slotOffers) {
             let ranked = Ranker.prepare(
@@ -114,9 +115,10 @@ enum Composer {
                 seed: seed
             )
             let compatible = ranked.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
-            let list = oneEach(compatible.isEmpty ? ranked : compatible)
+            let list = oneEach(compatible.isEmpty ? ranked : compatible).filter { !taken.contains($0.productID) }
             guard let best = list.first else { continue }
             picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: Array(list.dropFirst().prefix(6))))
+            taken.insert(best.productID)
             if let family = best.colorFamily { chosenColors.append(family) }
         }
         repair(&picks, budget: budget, hold: excluding)
@@ -173,6 +175,20 @@ enum Composer {
         return sets
     }
 
+    /// A shirt, pants, and shoes that are all in stock should be the outfit on screen.
+    /// A set missing one of those stays available behind it.
+    static func preferComplete(_ groups: [[SlotPick]], dressRequested: Bool) -> [[SlotPick]] {
+        func complete(_ picks: [SlotPick]) -> Bool {
+            guard !picks.isEmpty else { return false }
+            let gotDress = picks.contains { $0.slot == .dress }
+            let required: [GarmentSlot] = dressRequested && gotDress ? [.dress, .shoes] : [.top, .bottom, .shoes]
+            return required.allSatisfy { slot in picks.contains { $0.slot == slot } }
+        }
+        let ready = groups.filter(complete)
+        guard !ready.isEmpty else { return groups }
+        return ready + groups.filter { !complete($0) }
+    }
+
     /// A date look asks for a dress first. When that search is empty, the top and bottom
     /// that were loaded as a fallback have to become the slots that get composed.
     static func activeSlots(plan: LookPlan, slotOffers: [GarmentSlot: [Offer]]) -> [SlotSpec] {
@@ -200,7 +216,8 @@ enum Composer {
         while total(picks) > budget + 0.5 {
             var best: (index: Int, offer: Offer, saved: Double)?
             for (index, pick) in picks.enumerated() {
-                for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) {
+                let taken = Set(picks.enumerated().filter { $0.offset != index }.map(\.element.chosen.productID))
+                for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) && !taken.contains(alternate.productID) {
                     let saved = pick.chosen.price - alternate.price
                     if best == nil || saved > best!.saved {
                         best = (index, alternate, saved)
