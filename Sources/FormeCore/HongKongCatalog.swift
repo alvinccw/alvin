@@ -94,7 +94,7 @@ enum HongKongParser {
                 originPrice: origin,
                 imagePath: string(item["mainPic"]),
                 rating: number(item["score"]),
-                inStock: (string(item["stock"]) ?? "Y") != "N"
+                inStock: (string(item["stock"]) ?? "Y").uppercased() != "N"
             )
         }
     }
@@ -126,7 +126,7 @@ enum HongKongParser {
         let image = imageURL(product.imagePath)
         var offers: [Offer] = []
         for row in rows {
-            guard (string(row["enabledFlag"]) ?? "Y") == "Y" else { continue }
+            guard (string(row["enabledFlag"]) ?? "Y").uppercased() == "Y" else { continue }
             let keys = ["productId", "skuId", "skuCode", "productCode", "sku"].compactMap { string(row[$0]) }
             guard let fallbackSKU = keys.first else { continue }
             var sku = fallbackSKU

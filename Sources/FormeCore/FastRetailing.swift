@@ -161,10 +161,23 @@ enum FastRetailingParser {
         case .all:
             return true
         case .mens:
-            return gender.isEmpty || gender == "MEN" || gender == "MAN" || gender == "UNISEX"
+            return gender.isEmpty || isMen(gender) || isUnisex(gender)
         case .womens:
-            return gender.isEmpty || gender == "WOMEN" || gender == "UNISEX"
+            return gender.isEmpty || isWomen(gender) || isUnisex(gender)
         }
+    }
+
+    private static func isWomen(_ gender: String) -> Bool {
+        gender.hasPrefix("WOMEN") || ["WOMAN", "WOMENS", "FEMALE", "LADIES"].contains(gender)
+    }
+
+    private static func isMen(_ gender: String) -> Bool {
+        if isWomen(gender) { return false }
+        return gender.hasPrefix("MEN") || ["MAN", "MENS", "MALE"].contains(gender)
+    }
+
+    private static func isUnisex(_ gender: String) -> Bool {
+        gender.contains("UNISEX")
     }
 
     /// A counted zero is out, even when a status still says in stock. A positive count with no status is in stock.

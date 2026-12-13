@@ -93,6 +93,11 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(SizeMatch.matches(label: "M / 36", slot: .bottom, size: size, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "32x30", slot: .bottom, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "32x28", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "30-32", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "34-36", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "82x85", slot: .bottom, size: size, shoeLabels: .cm))
+        XCTAssertFalse(SizeMatch.matches(label: "82x68", slot: .bottom, size: size, shoeLabels: .cm))
+        XCTAssertTrue(SizeMatch.matches(label: "79-85", slot: .bottom, size: size, shoeLabels: .cm))
     }
 
     func testALabeledShoeDoesNotBorrowTheOtherScale() {
@@ -107,6 +112,13 @@ final class FormeCoreTests: XCTestCase {
         let ukTwo = FitEngine.make(narrow)
         XCTAssertTrue(SizeMatch.matches(label: "2", slot: .shoes, size: ukTwo, shoeLabels: .uk))
         XCTAssertFalse(SizeMatch.matches(label: "9 2E", slot: .shoes, size: ukTwo, shoeLabels: .uk))
+        XCTAssertFalse(SizeMatch.matches(label: "9 2A", slot: .shoes, size: ukTwo, shoeLabels: .uk))
+        XCTAssertTrue(SizeMatch.matches(label: "9D", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
+        var four = ShopperProfile.sample
+        four.department = .womens
+        four.shoeFit = .womens
+        four.shoeSize = 4
+        XCTAssertTrue(SizeMatch.matches(label: "4E", slot: .shoes, size: FitEngine.make(four), shoeLabels: .us))
         var euro = ShopperProfile.sample
         euro.department = .womens
         euro.shoeFit = .womens
@@ -121,6 +133,7 @@ final class FormeCoreTests: XCTestCase {
         var half = ShopperProfile.sample
         half.shoeSize = 8.5
         XCTAssertTrue(SizeMatch.matches(label: "8.5EE", slot: .shoes, size: FitEngine.make(half), shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "8.5D", slot: .shoes, size: FitEngine.make(half), shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "8.5EE", slot: .shoes, size: FitEngine.make(.sample), shoeLabels: .us))
         var ten = ShopperProfile.sample
         ten.shoeSize = 10
@@ -587,6 +600,11 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(navy.productURL.absoluteString.contains("colorDisplayCode=69"))
         XCTAssertTrue(navy.productURL.absoluteString.contains("sizeDisplayCode=004"))
         XCTAssertFalse(offers.contains { $0.sizeLabel == "XL" })
+        XCTAssertTrue(FastRetailingParser.accepts(gender: "WOMENS", department: .womens))
+        XCTAssertFalse(FastRetailingParser.accepts(gender: "WOMENS", department: .mens))
+        XCTAssertTrue(FastRetailingParser.accepts(gender: "MALE", department: .mens))
+        XCTAssertFalse(FastRetailingParser.accepts(gender: "MALE", department: .womens))
+        XCTAssertTrue(FastRetailingParser.accepts(gender: "UNISEX", department: .womens))
         let counted = try FastRetailingParser.offers(
             detail: Data(countedDetailJSON.utf8),
             stock: Data(countedStockJSON.utf8),
@@ -882,6 +900,8 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(TitleGate.allows("男孩 T恤", spec: spec(.top)))
         let numbered = HongKongParser.listings(from: Data(#"{"success":true,"resp":[{"productList":[{"productCode":55637,"name":"牛津襯衫","minPrice":149,"stock":"Y"}]}]}"#.utf8))
         XCTAssertEqual(numbered.first?.productCode, "55637")
+        let soldOut = HongKongParser.listings(from: Data(#"{"success":true,"resp":[{"productList":[{"productCode":"1","name":"牛津襯衫","minPrice":149,"stock":"n"}]}]}"#.utf8))
+        XCTAssertEqual(soldOut.first?.inStock, false)
         let flagged = HongKongParser.offers(
             detail: Data(hongKongFlagJSON.utf8),
             product: listings[0],
