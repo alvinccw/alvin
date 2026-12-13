@@ -15,14 +15,14 @@ struct ListedProduct {
 struct FastRetailingClient: Sendable {
     var http: HTTPClient
 
-    func listing(store: Storefront, query: String) async -> (items: [ListedProduct], reached: Bool) {
+    func listing(store: Storefront, query: String, offset: Int = 0) async -> (items: [ListedProduct], reached: Bool) {
         guard var components = URLComponents(string: store.searchURL?.absoluteString ?? "") else {
             return ([], false)
         }
         components.queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "limit", value: "24"),
-            URLQueryItem(name: "offset", value: "0"),
+            URLQueryItem(name: "offset", value: String(max(0, offset))),
             URLQueryItem(name: "httpFailure", value: "true"),
         ]
         guard let url = components.url else { return ([], false) }
@@ -68,6 +68,41 @@ struct FastRetailingClient: Sendable {
             return []
         }
     }
+
+    /// Nil when the store did not answer. An empty list means the product parsed and nothing is for sale.
+    func live(
+        store: Storefront,
+        product: ListedProduct,
+        slot: GarmentSlot,
+        size: SizeProfile,
+        shoeLabels: ShoeSystem,
+        department: Department
+    ) async -> [Offer]? {
+        guard let root = store.searchURL else { return nil }
+        let detailURL = root.appendingPathComponent(product.productID).appendingPathComponent("price-groups").appendingPathComponent(product.priceGroup)
+        var stockComponents = URLComponents(url: detailURL.appendingPathComponent("stock"), resolvingAgainstBaseURL: false)
+        stockComponents?.queryItems = [URLQueryItem(name: "httpFailure", value: "true")]
+        guard let stockURL = stockComponents?.url else { return nil }
+        do {
+            async let detailData = http.data(FormeHTTP.request(url: detailURL, clientID: store.clientID, timeout: 12))
+            async let stockData = http.data(FormeHTTP.request(url: stockURL, clientID: store.clientID, timeout: 12))
+            return try FastRetailingParser.offers(
+                detail: await detailData,
+                stock: await stockData,
+                store: store,
+                slot: slot,
+                size: size,
+                shoeLabels: shoeLabels,
+                department: department,
+                rating: product.rating,
+                productID: product.productID,
+                fallbackName: product.name,
+                savedPiece: true
+            )
+        } catch {
+            return nil
+        }
+    }
 }
 
 enum FastRetailingParser {
@@ -101,27 +136,40 @@ enum FastRetailingParser {
         department: Department,
         rating: Double?,
         productID: String,
-        fallbackName: String
+        fallbackName: String,
+        savedPiece: Bool = false
     ) throws -> [Offer] {
         let detail = try JSONDecoder().decode(FRDetail.self, from: data)
         guard detail.status == "ok", let result = detail.result else { throw HTTPFailure(status: 0) }
         let gender = result.genderName ?? result.genderCategory
-        guard accepts(gender: gender, department: department) else { return [] }
+        if !savedPiece {
+            guard accepts(gender: gender, department: department) else { return [] }
+        }
         let name = result.name ?? fallbackName
         let resolvedID = result.productId ?? productID
         guard TitleGate.allows(name, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
             return []
         }
-        let stocks = (try? JSONDecoder().decode(FRStockResponse.self, from: stockData).result) ?? [:]
+        let stocks: [String: FRStock]
+        if savedPiece {
+            guard let decoded = try? JSONDecoder().decode(FRStockResponse.self, from: stockData), let result = decoded.result else {
+                throw HTTPFailure(status: 0)
+            }
+            stocks = result
+        } else {
+            stocks = (try? JSONDecoder().decode(FRStockResponse.self, from: stockData).result) ?? [:]
+        }
         var offers: [Offer] = []
         for variant in result.l2s ?? [] {
             if variant.sales == false { continue }
             let stock = stocks[variant.l2Id.value]
-            let code = stock?.statusCode ?? ""
-            guard code == "IN_STOCK" || code == "LOW_STOCK" else { continue }
+            let state = stockState(code: stock?.code ?? "", quantity: stock?.quantity)
+            guard state.inStock else { continue }
             let sizeName = variant.size?.name ?? ""
-            guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
-            guard let current = variant.prices?.current else { continue }
+            if !savedPiece {
+                guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            }
+            guard let current = variant.prices?.current, current.value.isFinite, current.value > 0 else { continue }
             let compare = variant.prices?.compareAt
             let colorName = variant.color?.name ?? ""
             let image = imageURL(result.images, colorCode: variant.color?.displayCode)
@@ -145,7 +193,7 @@ enum FastRetailingParser {
                 currency: current.currency.code,
                 imageURL: image,
                 productURL: page,
-                lowStock: code == "LOW_STOCK",
+                lowStock: state.low,
                 rating: rating ?? result.rating?.average
             ))
         }
@@ -161,16 +209,42 @@ enum FastRetailingParser {
         case .all:
             return true
         case .mens:
-            return gender.isEmpty || gender == "MEN" || gender == "MAN" || gender == "UNISEX"
+            return gender.isEmpty || isMen(gender) || isUnisex(gender)
         case .womens:
-            return gender.isEmpty || gender == "WOMEN" || gender == "UNISEX"
+            return gender.isEmpty || isWomen(gender) || isUnisex(gender)
         }
+    }
+
+    private static func isWomen(_ gender: String) -> Bool {
+        gender.hasPrefix("WOMEN") || ["WOMAN", "WOMENS", "FEMALE", "LADIES"].contains(gender)
+    }
+
+    private static func isMen(_ gender: String) -> Bool {
+        if isWomen(gender) { return false }
+        return gender.hasPrefix("MEN") || ["MAN", "MENS", "MALE"].contains(gender)
+    }
+
+    private static func isUnisex(_ gender: String) -> Bool {
+        gender.contains("UNISEX")
+    }
+
+    /// A counted zero is out, even when a status still says in stock. A positive count with no status is in stock.
+    private static func stockState(code: String, quantity: Double?) -> (inStock: Bool, low: Bool) {
+        let normalized = code.uppercased().replacingOccurrences(of: " ", with: "_")
+        if let quantity, quantity <= 0 { return (false, false) }
+        let lowCode = normalized == "LOW_STOCK" || normalized == "FEW"
+        let inCode = lowCode || normalized == "IN_STOCK" || normalized == "AVAILABLE"
+        if let quantity, quantity > 0, inCode || normalized.isEmpty {
+            return (true, lowCode || quantity <= 3)
+        }
+        if inCode, quantity == nil { return (true, lowCode) }
+        return (false, false)
     }
 
     private static func imageURL(_ images: FRImages?, colorCode: String?) -> URL? {
         guard let main = images?.main else { return nil }
-        if let colorCode, let url = main[colorCode]?.image.flatMap(URL.init(string:)) { return url }
-        return main.values.compactMap { $0.image.flatMap(URL.init(string:)) }.first
+        if let colorCode, let url = WebLink.image(main[colorCode]?.image) { return url }
+        return main.values.compactMap { WebLink.image($0.image) }.first
     }
 }
 
@@ -279,6 +353,29 @@ private struct FRStockResponse: Decodable {
 
 private struct FRStock: Decodable {
     var statusCode: String?
+    var status: String?
+    var quantity: Double?
+
+    var code: String {
+        (statusCode ?? status ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case statusCode, status, quantity
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        statusCode = try container.decodeIfPresent(String.self, forKey: .statusCode)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        if let number = try? container.decode(Double.self, forKey: .quantity) {
+            quantity = number
+        } else if let text = try? container.decode(String.self, forKey: .quantity) {
+            quantity = Double(text)
+        } else {
+            quantity = nil
+        }
+    }
 }
 
 struct FlexString: Decodable {

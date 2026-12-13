@@ -43,12 +43,14 @@ public enum FitEngine {
     /// This is an estimate. A known size on the profile replaces it.
     public static func make(_ profile: ShopperProfile) -> SizeProfile {
         let departments: [Department] = profile.department == .all ? [.womens, .mens] : [profile.department]
+        var primaries: [Int] = []
         var indexes: [Int] = []
         var waistIndexes: [(Department, Int)] = []
         for department in departments {
             let primary: Int
             if let known = profile.knownTopSize, let knownIndex = Letters.index(of: known) {
                 primary = knownIndex
+                primaries.append(knownIndex)
                 indexes.append(knownIndex)
                 if profile.fit != .regular {
                     let step = profile.fit.shift > 0 ? 1 : -1
@@ -58,6 +60,7 @@ public enum FitEngine {
                 let bmi = bmi(heightCM: profile.heightCM, weightKG: profile.weightKG)
                 let estimated = baseIndex(bmi: bmi, department: department) + heightAdjust(profile.heightCM, department)
                 primary = estimated + profile.fit.shift
+                primaries.append(primary)
                 indexes.append(primary)
                 if profile.fit != .regular {
                     indexes.append(estimated)
@@ -67,6 +70,7 @@ public enum FitEngine {
         }
 
         let letters = unique(indexes.map { Letters.name($0) })
+        let primaryLetters = unique(primaries.map { Letters.name($0) })
         let waists = waistInches(pairs: waistIndexes, profile: profile)
         let inseam = inseamInches(heightCM: profile.heightCM)
         let shoes = shoeEquivalents(size: profile.shoeSize, system: profile.shoeSystem, fit: profile.shoeFit)
@@ -79,12 +83,14 @@ public enum FitEngine {
         )
         return SizeProfile(
             letters: letters,
+            primaryLetters: primaryLetters,
             waistInches: waists,
             inseamInches: inseam,
             shoeUS: shoes.us,
             shoeUK: shoes.uk,
             shoeEU: shoes.eu,
             shoeCM: shoes.cm,
+            shoeFit: profile.shoeFit,
             summary: summary,
             notes: notes(profile)
         )
@@ -106,6 +112,28 @@ public enum FitEngine {
         }
     }
 
+    /// The same foot, written in another store's size system.
+    public static func size(in system: ShoeSystem, size: Double, from: ShoeSystem, fit: ShoeFit, fromFit: ShoeFit? = nil) -> Double {
+        let source = fromFit ?? fit
+        let shoes = source == fit
+            ? shoeEquivalents(size: size, system: from, fit: fit)
+            : shoeEquivalents(size: otherFit(usSize(from: size, system: from, fit: source), from: source), system: .us, fit: fit)
+        switch system {
+        case .us: return shoes.us
+        case .uk: return shoes.uk
+        case .eu: return shoes.eu
+        case .cm: return shoes.cm
+        }
+    }
+
+    /// Keeps the foot when the scale changes and the old number is not a size on the new scale.
+    public static func keptFoot(_ size: Double, system: ShoeSystem, from fit: ShoeFit, to next: ShoeFit) -> Double {
+        guard fit != next, !system.range(for: next).contains(size) else { return size }
+        let converted = self.size(in: system, size: size, from: system, fit: next, fromFit: fit)
+        let bounds = system.range(for: next)
+        return min(max(converted, bounds.lowerBound), bounds.upperBound)
+    }
+
     public static func shoeEquivalents(size: Double, system: ShoeSystem, fit: ShoeFit) -> (us: Double, uk: Double, eu: Double, cm: Double) {
         let us = usSize(from: size, system: system, fit: fit)
         switch fit {
@@ -114,6 +142,16 @@ public enum FitEngine {
         case .womens:
             return (roundHalf(us), roundHalf(us - 2.5), roundHalf(us + 30.5), roundHalf(us + 17))
         }
+    }
+
+    /// The same foot written as a US size on the scale the label uses.
+    static func unitedStates(size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {
+        usSize(from: size, system: system, fit: fit)
+    }
+
+    /// A women's US label is 1.5 larger than the men's label for the same foot.
+    private static func otherFit(_ us: Double, from: ShoeFit) -> Double {
+        from == .mens ? us + 1.5 : us - 1.5
     }
 
     private static func usSize(from size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {

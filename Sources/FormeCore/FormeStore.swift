@@ -3,7 +3,7 @@ import Foundation
 public enum FormeStore {
     public static func loadProfile() -> ShopperProfile? {
         guard let url = file("profile.json"), let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(ShopperProfile.self, from: data)
+        return (try? JSONDecoder().decode(ShopperProfile.self, from: data))?.sanitized()
     }
 
     public static func save(profile: ShopperProfile) {

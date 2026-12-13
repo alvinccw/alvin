@@ -4,72 +4,62 @@ import FormeCore
 struct TodayView: View {
     var model: AppModel
     @State private var swapping: GarmentSlot?
+    @State private var savePulse = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    if let profile = model.profile {
-                        occasionRow(profile)
-                    }
-                    objectiveRow
-                    if model.isWorking {
+                    occasionRow
+                    if model.isWorking, model.bundle == nil {
+                        searching
+                    } else if model.isWorking {
                         working
                     }
-                    if let bundle = model.bundle {
-                        LookBody(bundle: bundle, allowsSwap: true, savedCopy: false) { slot in
+                    if model.sets.count > 1 {
+                        lookChoices
+                    }
+                    if let bundle = model.bundle, !bundle.pieces.isEmpty {
+                        LookBody(bundle: bundle, allowsSwap: true, language: model.languageCode, actions: { outfitActions }) { slot in
                             swapping = slot
                         }
-                        HStack(spacing: 12) {
-                            Button(action: model.refresh) {
-                                Text("Another combination")
-                                    .font(FormeFont.sans(15, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 48)
-                                    .background(FormeColor.card)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(model.isWorking)
-                            Button(action: model.saveCurrent) {
-                                Text(saved ? "Saved" : "Save")
-                                    .font(FormeFont.sans(15, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 48)
-                                    .background(FormeColor.ink)
-                                    .foregroundStyle(FormeColor.paper)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    } else if !model.isWorking {
-                        Text("Pick what today is for. Forme will find a full outfit in your size, in stock, at the best price it can check.")
+                        .id(bundle.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else if let bundle = model.bundle, !model.isWorking {
+                        Text(bundle.notice.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Nothing in your size was in stock.", model.languageCode))
                             .font(FormeFont.sans(16))
                             .foregroundStyle(FormeColor.muted)
-                        PrimaryButton(title: "Find my outfit") {
+                        Button(action: model.refresh) {
+                            Text(L10n.text("Another", model.languageCode))
+                                .font(FormeFont.sans(15, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(FormeColor.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
+                        }
+                        .buttonStyle(FormePress())
+                    } else if !model.isWorking {
+                        Text(L10n.text("One outfit. Your size. In stock.", model.languageCode))
+                            .font(FormeFont.sans(16))
+                            .foregroundStyle(FormeColor.muted)
+                        PrimaryButton(title: L10n.text("Find my outfit", model.languageCode)) {
                             Task { await model.dress(excluding: []) }
                         }
                     }
                 }
                 .padding(22)
+            .animation(.spring(duration: 0.45, bounce: 0.12), value: model.bundle?.id)
             }
             .background(FormeColor.paper)
-            .refreshable { model.refresh() }
+            .sensoryFeedback(.selection, trigger: model.setIndex)
+            .refreshable { await model.reloadStock() }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let bundle = model.bundle {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: shareText(for: bundle)) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                    }
-                }
-            }
             .sheet(item: $swapping) { slot in
                 if let pick = model.bundle?.pieces.first(where: { $0.slot == slot }) {
-                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD") { id in
+                    let worn = Set(model.bundle?.pieces.filter { $0.slot != slot }.map(\.chosen.productID) ?? [])
+                    SwapSheet(pick: pick, currency: model.bundle?.currency ?? "USD", language: model.languageCode, blocked: worn) { id in
                         model.swap(slot: slot, offerID: id)
                     }
                 }
@@ -82,10 +72,43 @@ struct TodayView: View {
         return model.saved.contains { $0.id == id }
     }
 
+    private var outfitActions: some View {
+        HStack(spacing: 12) {
+            Button(action: model.refresh) {
+                Text(L10n.text("Another", model.languageCode))
+                    .font(FormeFont.sans(15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(FormeColor.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
+            }
+            .buttonStyle(FormePress())
+            .disabled(model.isWorking)
+            Button {
+                model.saveCurrent()
+                savePulse += 1
+            } label: {
+                Text(saved ? L10n.text("Saved", model.languageCode) : L10n.text("Save", model.languageCode))
+                    .font(FormeFont.sans(15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(FormeColor.ink)
+                    .foregroundStyle(FormeColor.paper)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(FormePress())
+            .disabled(saved)
+            .opacity(saved ? 0.55 : 1)
+            .sensoryFeedback(.success, trigger: savePulse)
+        }
+        .padding(.top, 8)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(greeting)
-                .font(FormeFont.display(36))
+                .font(FormeFont.display(32))
             Text(model.sizeLine)
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
@@ -96,22 +119,43 @@ struct TodayView: View {
         let hour = Calendar.current.component(.hour, from: Date())
         let hello: String
         switch hour {
-        case 5..<12: hello = "Good morning"
-        case 12..<17: hello = "Good afternoon"
-        default: hello = "Good evening"
+        case 5..<12: hello = L10n.text("Good morning", model.languageCode)
+        case 12..<17: hello = L10n.text("Good afternoon", model.languageCode)
+        default: hello = L10n.text("Good evening", model.languageCode)
         }
         let name = model.profile?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? hello : "\(hello), \(name)"
     }
 
-    private func occasionRow(_ profile: ShopperProfile) -> some View {
-        let preferred = profile.occasions
-        let rest = Occasion.allCases.filter { !preferred.contains($0) }
-        let ordered = preferred + rest
-        return ScrollView(.horizontal, showsIndicators: false) {
+    private var lookChoices: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(ordered) { item in
-                    FormeChip(title: item.title, selected: item == model.occasion) {
+                ForEach(Array(model.sets.enumerated()), id: \.offset) { index, outfit in
+                    FormeChip(
+                        title: leadName(outfit),
+                        detail: Format.money(outfit.total, outfit.currency),
+                        selected: index == model.setIndex
+                    ) {
+                        model.selectSet(index)
+                    }
+                    .disabled(model.isWorking)
+                }
+            }
+        }
+    }
+
+    private func leadName(_ outfit: OutfitBundle) -> String {
+        let piece = outfit.pieces.first { $0.slot == .dress || $0.slot == .top } ?? outfit.pieces.first
+        let title = piece?.chosen.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard title.count > 22 else { return title }
+        return String(title.prefix(21)) + "…"
+    }
+
+    private var occasionRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach([Occasion.everyday, .work, .weekend, .date]) { item in
+                    FormeChip(title: L10n.text(item.title, model.languageCode), selected: item == model.occasion) {
                         model.select(occasion: item)
                     }
                     .disabled(model.isWorking)
@@ -120,21 +164,31 @@ struct TodayView: View {
         }
     }
 
-    private var objectiveRow: some View {
-        HStack(spacing: 8) {
-            ForEach(HuntObjective.allCases) { item in
-                FormeChip(title: item.title, selected: item == model.objective) {
-                    model.select(objective: item)
-                }
-                .disabled(model.isWorking)
+    private var searching: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(height: 210)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(width: 160, height: 36)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(FormeColor.chip)
+                    .frame(height: 96)
             }
+            .redacted(reason: .placeholder)
+            Text(model.statusLine.isEmpty ? L10n.text("Checking stock.", model.languageCode) : model.statusLine)
+                .font(FormeFont.sans(15))
+                .foregroundStyle(FormeColor.muted)
         }
+        .allowsHitTesting(false)
     }
 
     private var working: some View {
         HStack(spacing: 12) {
             ProgressView()
-            Text(model.statusLine.isEmpty ? "Checking stock." : model.statusLine)
+            Text(model.statusLine.isEmpty ? L10n.text("Checking stock.", model.languageCode) : model.statusLine)
                 .font(FormeFont.sans(15))
                 .foregroundStyle(FormeColor.muted)
         }

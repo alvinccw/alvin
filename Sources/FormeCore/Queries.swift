@@ -35,11 +35,22 @@ enum Queries {
     static let windbreaker = "windbreaker"
 
     static func localized(_ english: String, language: String) -> String {
-        let code = language.lowercased().split(separator: "_").first.map(String.init) ?? language.lowercased()
+        let code = language.lowercased().split { $0 == "_" || $0 == "-" }.first.map(String.init) ?? language.lowercased()
         return table[code]?[english] ?? english
     }
 
     private static let table: [String: [String: String]] = [
+        "zh": [
+            oxford: "牛津襯衫", dressShirt: "恤衫", tee: "圓領T恤",
+            linen: "麻質襯衫", oversizedTee: "寬鬆T恤", polo: "polo衫",
+            knit: "針織毛衣", blouse: "上衣", chino: "斜紋褲", wide: "寬褲",
+            trousers: "西裝褲", jeans: "牛仔褲", shorts: "短褲", jogger: "束腳褲",
+            skirt: "半裙", dress: "連身裙", blazer: "西裝外套", jacket: "外套",
+            cardigan: "開襟衫", coat: "大衣", overshirt: "襯衫外套", sneakers: "運動鞋",
+            leather: "皮鞋", sandals: "涼鞋", boots: "靴子", belt: "皮帶",
+            socks: "襪子", cap: "帽子", bag: "袋子", scarf: "圍巾",
+            sportTee: "運動T恤", windbreaker: "風衣",
+        ],
         "ja": [
             oxford: "オックスフォードシャツ", dressShirt: "ドレスシャツ", tee: "クルーネックTシャツ",
             linen: "リネンシャツ", oversizedTee: "オーバーサイズTシャツ", polo: "ポロシャツ",
