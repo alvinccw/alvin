@@ -127,9 +127,30 @@ enum HongKongParser {
         var offers: [Offer] = []
         for row in rows {
             guard (string(row["enabledFlag"]) ?? "Y") == "Y" else { continue }
-            guard let sku = string(row["productId"]) else { continue }
-            let qty = number(stocks[sku]) ?? 0
-            guard qty > 0 else { continue }
+            let keys = ["productId", "skuId", "skuCode", "productCode", "sku"].compactMap { string(row[$0]) }
+            guard let fallbackSKU = keys.first else { continue }
+            var sku = fallbackSKU
+            var reading: CountedStock?
+            for key in keys {
+                if let found = counted(stocks[key]) {
+                    reading = found
+                    sku = key
+                    break
+                }
+            }
+            if reading == nil {
+                reading = counted(row["stock"] ?? row["stockNum"] ?? row["quantity"] ?? row["availableStock"])
+            }
+            let low: Bool
+            switch reading {
+            case .count(let amount):
+                guard amount > 0 else { continue }
+                low = amount <= 3
+            case .available:
+                low = false
+            case .none:
+                continue
+            }
             let sizeName = string(row["sizeText"]) ?? string(row["size"]) ?? ""
             guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
             let price = number(row["varyPrice"]) ?? number(row["price"]) ?? product.price
@@ -151,7 +172,7 @@ enum HongKongParser {
                 currency: "HKD",
                 imageURL: image,
                 productURL: page,
-                lowStock: qty <= 3,
+                lowStock: low,
                 rating: product.rating
             ))
         }
@@ -201,6 +222,27 @@ enum HongKongParser {
         guard let value, !(value is NSNull) else { return nil }
         let text = String(describing: value).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    private enum CountedStock {
+        case count(Double)
+        case available
+    }
+
+    /// A number is a count. Y means the size is for sale and the store did not publish a count.
+    private static func counted(_ value: Any?) -> CountedStock? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let dict = value as? [String: Any] {
+            return counted(dict["quantity"] ?? dict["qty"] ?? dict["stock"] ?? dict["available"] ?? dict["amount"])
+        }
+        if let amount = number(value) {
+            if value is String, string(value)?.uppercased() == "Y" { return .available }
+            return .count(amount)
+        }
+        guard let text = string(value)?.uppercased() else { return nil }
+        if ["Y", "YES", "TRUE", "IN_STOCK", "AVAILABLE", "有", "有貨", "有货"].contains(text) { return .available }
+        if ["N", "NO", "FALSE", "STOCK_OUT", "SOLD_OUT", "無", "无", "售罄"].contains(text) { return .count(0) }
+        return nil
     }
 
     private static func number(_ value: Any?) -> Double? {

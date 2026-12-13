@@ -83,6 +83,62 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(SizeMatch.matches(label: "F", slot: .top, size: size, shoeLabels: .us))
         XCTAssertFalse(SizeMatch.matches(label: "ONE SIZE", slot: .top, size: size, shoeLabels: .us))
         XCTAssertFalse(TitleGate.allows("Kids Oxford Shirt", spec: spec(.top)))
+        XCTAssertTrue(SizeMatch.matches(label: "US 9 / UK 8 / EU 42", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "Women's 10.5", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "W10.5", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "27cm", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "Women's 9", slot: .shoes, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "43", slot: .shoes, size: size, shoeLabels: .eu))
+        XCTAssertTrue(SizeMatch.matches(label: "M / 32", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "M / 36", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "32x30", slot: .bottom, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "32x28", slot: .bottom, size: size, shoeLabels: .us))
+    }
+
+    func testALabeledShoeDoesNotBorrowTheOtherScale() {
+        var eight = ShopperProfile.sample
+        eight.shoeSize = 8
+        let smaller = FitEngine.make(eight)
+        XCTAssertFalse(SizeMatch.matches(label: "US 9 / UK 8 / EU 42", slot: .shoes, size: smaller, shoeLabels: .us))
+        var narrow = ShopperProfile.sample
+        narrow.shoeSystem = .uk
+        narrow.shoeFit = .mens
+        narrow.shoeSize = 2
+        let ukTwo = FitEngine.make(narrow)
+        XCTAssertTrue(SizeMatch.matches(label: "2", slot: .shoes, size: ukTwo, shoeLabels: .uk))
+        XCTAssertFalse(SizeMatch.matches(label: "9 2E", slot: .shoes, size: ukTwo, shoeLabels: .uk))
+        var euro = ShopperProfile.sample
+        euro.department = .womens
+        euro.shoeFit = .womens
+        euro.shoeSystem = .eu
+        euro.shoeSize = 38.5
+        let eu = FitEngine.make(euro)
+        XCTAssertTrue(SizeMatch.matches(label: "38.5", slot: .shoes, size: eu, shoeLabels: .eu))
+        XCTAssertTrue(SizeMatch.matches(label: "39", slot: .shoes, size: eu, shoeLabels: .eu))
+        XCTAssertTrue(SizeMatch.matches(label: "38", slot: .shoes, size: eu, shoeLabels: .eu))
+        XCTAssertFalse(SizeMatch.matches(label: "37", slot: .shoes, size: eu, shoeLabels: .eu))
+    }
+
+    func testTheWornSizeBeatsACheaperBackup() {
+        var profile = ShopperProfile.sample
+        profile.knownTopSize = "M"
+        profile.fit = .oversized
+        let size = FitEngine.make(profile)
+        XCTAssertEqual(size.letters.first, "M")
+        let offers = [
+            sampleOffer(id: "large", title: "Oxford shirt", color: .navy, price: 15, sizeLabel: "L"),
+            sampleOffer(id: "medium", title: "Oxford shirt", color: .navy, price: 40, sizeLabel: "M"),
+        ]
+        let picks = Composer.compose(
+            slotOffers: [.top: offers],
+            plan: plan(allowed: [.navy, .white], base: .navy),
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 30,
+            excluding: [],
+            size: size
+        )
+        XCTAssertEqual(picks.first?.chosen.id, "medium")
     }
 
     func testColors() {
@@ -499,6 +555,21 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(navy.productURL.absoluteString.contains("colorDisplayCode=69"))
         XCTAssertTrue(navy.productURL.absoluteString.contains("sizeDisplayCode=004"))
         XCTAssertFalse(offers.contains { $0.sizeLabel == "XL" })
+        let counted = try FastRetailingParser.offers(
+            detail: Data(countedDetailJSON.utf8),
+            stock: Data(countedStockJSON.utf8),
+            store: store,
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .us,
+            department: .mens,
+            rating: nil,
+            productID: "E2",
+            fallbackName: "Oxford Shirt"
+        )
+        XCTAssertEqual(counted.count, 1)
+        XCTAssertEqual(counted[0].colorName, "WHITE")
+        XCTAssertTrue(counted[0].lowStock)
     }
 
     func testShopifyKeepsTheInStockSize() throws {
@@ -535,6 +606,16 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(offers[0].price, 98)
         XCTAssertEqual(offers[0].productURL.absoluteString, "https://www.allbirds.com/products/mens-wool-runner?variant=2")
         XCTAssertTrue(StockGate.buyable(offers[0]))
+        let backorder = ShopifyParser.confirmed(
+            from: Data(shopifyBackorderJS.utf8),
+            domain: "www.allbirds.com",
+            fallbackBrand: "Allbirds",
+            slot: .shoes,
+            size: FitEngine.make(.sample)
+        )
+        XCTAssertEqual(backorder.count, 1)
+        XCTAssertTrue(backorder[0].productURL.absoluteString.contains("variant=2"))
+        XCTAssertTrue(backorder[0].lowStock)
         XCTAssertFalse(TitleGate.allows("Oxford shirt pre-order", spec: spec(.top)))
     }
 
@@ -769,6 +850,17 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(TitleGate.allows("男孩 T恤", spec: spec(.top)))
         let numbered = HongKongParser.listings(from: Data(#"{"success":true,"resp":[{"productList":[{"productCode":55637,"name":"牛津襯衫","minPrice":149,"stock":"Y"}]}]}"#.utf8))
         XCTAssertEqual(numbered.first?.productCode, "55637")
+        let flagged = HongKongParser.offers(
+            detail: Data(hongKongFlagJSON.utf8),
+            product: listings[0],
+            language: "zh_HK",
+            slot: .top,
+            size: FitEngine.make(.sample),
+            shoeLabels: .cm,
+            department: .mens
+        )
+        XCTAssertEqual(flagged.map(\.colorName), ["黑色"])
+        XCTAssertFalse(flagged[0].lowStock)
     }
 
     func testSeveralSetsUseDifferentProducts() {
@@ -1032,7 +1124,8 @@ private func sampleOffer(
     title: String,
     slot: GarmentSlot = .top,
     color: ColorFamily,
-    price: Double
+    price: Double,
+    sizeLabel: String? = nil
 ) -> Offer {
     Offer(
         id: id,
@@ -1042,7 +1135,7 @@ private func sampleOffer(
         slot: slot,
         colorName: color.title,
         colorFamily: color,
-        sizeLabel: slot == .shoes ? "9" : "M",
+        sizeLabel: sizeLabel ?? (slot == .shoes ? "9" : "M"),
         price: price,
         compareAt: nil,
         currency: "USD",
@@ -1073,6 +1166,18 @@ private let stockJSON = """
 {"status":"ok","result":{"1":{"statusCode":"IN_STOCK"},"2":{"statusCode":"IN_STOCK"},"3":{"statusCode":"STOCK_OUT"}}}
 """
 
+private let countedDetailJSON = """
+{"status":"ok","result":{"name":"Oxford Shirt","productId":"E2","priceGroup":"00","genderName":"MEN","l2s":[
+{"l2Id":"1","sales":true,"size":{"name":"M","displayCode":"004"},"color":{"name":"NAVY","displayCode":"69"},"prices":{"base":{"value":40,"currency":{"code":"USD"}}}},
+{"l2Id":"2","sales":true,"size":{"name":"M","displayCode":"004"},"color":{"name":"WHITE","displayCode":"00"},"prices":{"base":{"value":30,"currency":{"code":"USD"}}}},
+{"l2Id":"3","sales":true,"size":{"name":"M","displayCode":"004"},"color":{"name":"BLACK","displayCode":"09"},"prices":{"base":{"value":25,"currency":{"code":"USD"}}}}
+]}}
+"""
+
+private let countedStockJSON = """
+{"status":"ok","result":{"1":{"statusCode":"IN_STOCK","quantity":0},"2":{"status":"IN_STOCK","quantity":"2"},"3":{"statusCode":"STOCK_OUT","quantity":4}}}
+"""
+
 private let hongKongSearchJSON = """
 {"success":true,"resp":[{"productList":[{"productCode":"u0000000055637","name":"牛津襯衫","sex":"男裝","sex4enGB":"MEN","minPrice":149,"originPrice":199,"mainPic":"/hmall/test/u0000000055637/main/first/561/1.jpg","score":4.6,"stock":"Y"}],"productSum":1}]}
 """
@@ -1085,10 +1190,25 @@ private let hongKongDetailJSON = """
 ]},"stockInfo":{"skuStocks":{"sku-s":0,"sku-m":4,"sku-l":2}}}]}
 """
 
+private let hongKongFlagJSON = """
+{"success":true,"resp":[{"spuInfo":{"rows":[
+{"productId":"sku-a","enabledFlag":"Y","sizeText":"M","style":"黑色","varyPrice":149,"stock":"Y"},
+{"productId":"sku-b","enabledFlag":"Y","sizeText":"M","style":"白色","varyPrice":149,"stock":"Y"},
+{"productId":"sku-c","enabledFlag":"Y","sizeText":"M","style":"灰色","varyPrice":149,"stock":"N"}
+]},"stockInfo":{"skuStocks":{"sku-a":"Y","sku-b":0}}}]}
+"""
+
 private let shopifyProductJS = """
 {"title":"Men's Wool Runner","handle":"mens-wool-runner","vendor":"Allbirds","options":[{"name":"Size"}],"variants":[
 {"id":1,"title":"8","available":false,"price":9800,"option1":"8"},
 {"id":2,"title":"9","available":true,"price":9800,"option1":"9","featured_image":{"src":"https://cdn.shopify.com/runner.jpg"}}
+]}
+"""
+
+private let shopifyBackorderJS = """
+{"title":"Men's Wool Runner","handle":"mens-wool-runner","vendor":"Allbirds","options":[{"name":"Size"}],"variants":[
+{"id":1,"title":"9","available":true,"price":9800,"option1":"9","inventory_quantity":0,"inventory_management":"shopify"},
+{"id":2,"title":"9","available":true,"price":9800,"option1":"9","inventory_quantity":2,"inventory_management":"shopify","featured_image":{"src":"https://cdn.shopify.com/runner.jpg"}}
 ]}
 """
 

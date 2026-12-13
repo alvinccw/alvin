@@ -2,21 +2,28 @@ import Foundation
 
 enum SizeMatch {
     static func matches(label: String, slot: GarmentSlot, size: SizeProfile, shoeLabels: ShoeSystem) -> Bool {
+        distance(label: label, slot: slot, size: size, shoeLabels: shoeLabels) != nil
+    }
+
+    /// 0 is the size this person wears. A higher number still fits, but it is a backup.
+    static func distance(label: String, slot: GarmentSlot, size: SizeProfile, shoeLabels: ShoeSystem) -> Int? {
         let trimmed = latinized(label).trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return slot == .accessory }
-        if slot == .accessory, trimmed.uppercased().replacingOccurrences(of: " ", with: "") == "F" { return true }
-        if isOneSize(trimmed) { return slot == .accessory }
+        if trimmed.isEmpty { return slot == .accessory ? 0 : nil }
+        if slot == .accessory, trimmed.uppercased().replacingOccurrences(of: " ", with: "") == "F" { return 0 }
+        if isOneSize(trimmed) { return slot == .accessory ? 0 : nil }
         switch slot {
         case .top, .outerwear, .dress:
-            return letterMatch(trimmed, size.letters)
+            return letterDistance(trimmed, size.letters)
         case .bottom:
-            if letterMatch(trimmed, size.letters) { return true }
-            return waistMatch(trimmed, size)
+            if waistNumberPresent(trimmed) { return waistDistance(trimmed, size) }
+            return letterDistance(trimmed, size.letters)
         case .shoes:
-            return shoeMatch(trimmed, size, shoeLabels)
+            return shoeDistance(trimmed, size, shoeLabels)
         case .accessory:
-            if letterMatch(trimmed, size.letters) || shoeMatch(trimmed, size, shoeLabels) { return true }
-            return extractedLetters(trimmed).isEmpty && numbers(in: trimmed).isEmpty
+            if let letter = letterDistance(trimmed, size.letters) { return letter }
+            if let shoe = shoeDistance(trimmed, size, shoeLabels) { return shoe }
+            if extractedLetters(trimmed).isEmpty && numbers(in: trimmed).isEmpty { return 0 }
+            return nil
         }
     }
 
@@ -54,9 +61,9 @@ enum SizeMatch {
         return ["ONESIZE", "ONE-SIZE", "OS", "FREE", "FREESIZE", "UNISEXSIZE", "均碼", "フリー", "均码"].contains(text)
     }
 
-    private static func letterMatch(_ label: String, _ letters: [String]) -> Bool {
-        let found = extractedLetters(label)
-        return found.contains { letters.contains($0) }
+    private static func letterDistance(_ label: String, _ letters: [String]) -> Int? {
+        let ranks = extractedLetters(label).compactMap { letters.firstIndex(of: $0) }
+        return ranks.min()
     }
 
     static func extractedLetters(_ label: String) -> [String] {
@@ -83,27 +90,38 @@ enum SizeMatch {
         return found
     }
 
-    private static func waistMatch(_ label: String, _ size: SizeProfile) -> Bool {
-        let values = numbers(in: label)
-        guard let first = values.first else { return false }
-        if values.count >= 2, values[1] >= 26, values[1] <= 38 {
-            let inseamOK = abs(values[1] - Double(size.inseamInches)) <= 2
-            return inseamOK && waistNumber(first, size)
+    private static func waistNumberPresent(_ label: String) -> Bool {
+        numbers(in: label).contains { value in
+            (value >= 22 && value <= 48) || (value >= 55 && value <= 120) || (value <= 20 && dressLetter(Int(value.rounded())) != nil)
         }
-        return waistNumber(first, size)
     }
 
-    private static func waistNumber(_ value: Double, _ size: SizeProfile) -> Bool {
+    private static func waistDistance(_ label: String, _ size: SizeProfile) -> Int? {
+        let values = numbers(in: label)
+        guard let first = values.first else { return nil }
+        if values.count >= 2, values[1] >= 26, values[1] <= 38 {
+            guard abs(values[1] - Double(size.inseamInches)) <= 2 else { return nil }
+        }
+        return waistScore(first, size)
+    }
+
+    private static func waistScore(_ value: Double, _ size: SizeProfile) -> Int? {
         if value >= 22 && value <= 48 {
-            return size.waistInches.contains { abs(Double($0) - value) <= 1 }
+            guard let best = size.waistInches.map({ abs(Double($0) - value) }).min() else { return nil }
+            if best <= 0.6 { return 0 }
+            if best <= 1 { return 1 }
+            return nil
         }
         if value >= 55 && value <= 120 {
-            return size.waistInches.contains { abs(Double($0) * 2.54 - value) <= 2.2 }
+            guard let best = size.waistInches.map({ abs(Double($0) * 2.54 - value) }).min() else { return nil }
+            if best <= 1.2 { return 0 }
+            if best <= 2.2 { return 1 }
+            return nil
         }
         if value <= 20, let letter = dressLetter(Int(value.rounded())) {
-            return size.letters.contains(letter)
+            return size.letters.firstIndex(of: letter)
         }
-        return false
+        return nil
     }
 
     private static func dressLetter(_ number: Int) -> String? {
@@ -118,30 +136,137 @@ enum SizeMatch {
         }
     }
 
-    private static func shoeMatch(_ label: String, _ size: SizeProfile, _ labels: ShoeSystem) -> Bool {
-        for number in numbers(in: label) {
-            if number >= 200 && number <= 340, close(number / 10, size.shoeCM) { return true }
-            switch labels {
-            case .cm:
-                if number >= 21 && number <= 34, close(number, size.shoeCM) { return true }
-                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
-            case .eu:
-                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
-                if number >= 21 && number <= 33, close(number, size.shoeCM) { return true }
-            case .uk:
-                if number >= 1.5 && number <= 15, close(number, size.shoeUK) { return true }
-                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
-                if number >= 21 && number <= 34, close(number, size.shoeCM) { return true }
-            case .us:
-                if number >= 4 && number <= 16, close(number, size.shoeUS) { return true }
-                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
-                if number >= 21 && number <= 33, close(number, size.shoeCM) { return true }
-            }
-        }
-        return false
+    private struct TaggedShoe {
+        var system: ShoeSystem?
+        var fit: ShoeFit?
+        var value: Double
+        var millimeters: Bool
     }
 
-    private static func close(_ lhs: Double, _ rhs: Double) -> Bool { abs(lhs - rhs) < 0.26 }
+    private static func shoeDistance(_ label: String, _ size: SizeProfile, _ labels: ShoeSystem) -> Int? {
+        let tagged = taggedShoes(in: label)
+        if !tagged.isEmpty {
+            return tagged.compactMap { rank($0, size: size, fallback: labels) }.min()
+        }
+        var best: Int?
+        for number in numbers(in: stripWidths(label)) {
+            guard let rank = unlabeledRank(number, size: size, labels: labels) else { continue }
+            best = min(best ?? rank, rank)
+        }
+        return best
+    }
+
+    /// A label that names US, UK, EU, cm, or men's and women's keeps each number on that scale.
+    private static func taggedShoes(in label: String) -> [TaggedShoe] {
+        let text = stripWidths(label)
+            .uppercased()
+            .replacingOccurrences(of: "WOMEN'S", with: "WOMENS")
+            .replacingOccurrences(of: "MEN'S", with: "MENS")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "’", with: "")
+        let pattern = #"(?:(?<![A-Z])(USA|US|UK|EUR|EU|CM|MM|JP)(?![A-Z])\s*)?(?:(WOMENS|WOMEN|WOMAN|LADIES|WMN|MENS|MEN|MAN|女|男)|(?<![A-Z0-9])([MW])(?=\s*[0-9]))?\s*([0-9]+(?:\.[0-9]+)?)(?:\s*(?<![A-Z])(USA|US|UK|EUR|EU|CM|MM|JP)(?![A-Z]))?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            func group(_ index: Int) -> String? {
+                let range = match.range(at: index)
+                guard range.location != NSNotFound, range.length > 0 else { return nil }
+                return ns.substring(with: range)
+            }
+            guard let numberText = group(4), let value = Double(numberText) else { return nil }
+            let leading = group(1)
+            let trailing = group(5)
+            let system = shoeSystem(leading) ?? shoeSystem(trailing)
+            let fit = shoeFit(group(2)) ?? shoeFit(group(3))
+            let millimeters = leading == "MM" || trailing == "MM"
+            guard system != nil || fit != nil || millimeters else { return nil }
+            return TaggedShoe(system: system, fit: fit, value: value, millimeters: millimeters)
+        }
+    }
+
+    private static func rank(_ token: TaggedShoe, size: SizeProfile, fallback: ShoeSystem) -> Int? {
+        let system = token.system ?? fallback
+        let value = scaled(token.value, millimeters: token.millimeters)
+        let us = footUS(value, system: system, labelFit: token.fit, userFit: size.shoeFit)
+        let loose = system == .eu && whole(token.value) && half(size.shoeEU)
+        return usRank(us, foot: size.shoeUS, loose: loose)
+    }
+
+    private static func unlabeledRank(_ number: Double, size: SizeProfile, labels: ShoeSystem) -> Int? {
+        var ranks: [Int] = []
+        func keep(_ value: Double, _ system: ShoeSystem, _ loose: Bool) {
+            let us = footUS(value, system: system, labelFit: nil, userFit: size.shoeFit)
+            if let rank = usRank(us, foot: size.shoeUS, loose: loose) { ranks.append(rank) }
+        }
+        if number >= 200 && number <= 340 { keep(number / 10, .cm, false) }
+        switch labels {
+        case .cm:
+            if number >= 21 && number <= 34 { keep(number, .cm, false) }
+            if number >= 34 && number <= 50 { keep(number, .eu, whole(number) && half(size.shoeEU)) }
+        case .eu:
+            if number >= 34 && number <= 50 { keep(number, .eu, whole(number) && half(size.shoeEU)) }
+            if number >= 21 && number <= 33 { keep(number, .cm, false) }
+        case .uk:
+            if number >= 1.5 && number <= 15 { keep(number, .uk, false) }
+            if number >= 34 && number <= 50 { keep(number, .eu, whole(number) && half(size.shoeEU)) }
+            if number >= 21 && number <= 34 { keep(number, .cm, false) }
+        case .us:
+            if number >= 4 && number <= 16 { keep(number, .us, false) }
+            if number >= 34 && number <= 50 { keep(number, .eu, whole(number) && half(size.shoeEU)) }
+            if number >= 21 && number <= 33 { keep(number, .cm, false) }
+        }
+        return ranks.min()
+    }
+
+    /// Women's US sizes sit 1.5 above the men's size for the same foot.
+    private static func footUS(_ value: Double, system: ShoeSystem, labelFit: ShoeFit?, userFit: ShoeFit) -> Double {
+        var us = FitEngine.unitedStates(size: value, system: system, fit: labelFit ?? userFit)
+        if let labelFit, labelFit != userFit {
+            us += labelFit == .mens ? 1.5 : -1.5
+        }
+        return us
+    }
+
+    private static func usRank(_ us: Double, foot: Double, loose: Bool) -> Int? {
+        let gap = abs(us - foot)
+        if gap < 0.26 { return 0 }
+        if loose && gap < 0.51 { return 1 }
+        return nil
+    }
+
+    private static func scaled(_ value: Double, millimeters: Bool) -> Double {
+        if millimeters { return value >= 100 ? value / 10 : value }
+        if value >= 200 { return value / 10 }
+        return value
+    }
+
+    private static func stripWidths(_ label: String) -> String {
+        label.replacingOccurrences(of: #"\b[0-9]+E+\b"#, with: " ", options: .regularExpression)
+    }
+
+    private static func shoeSystem(_ token: String?) -> ShoeSystem? {
+        switch token {
+        case "US", "USA": .us
+        case "UK": .uk
+        case "EU", "EUR": .eu
+        case "CM", "JP", "MM": .cm
+        default: nil
+        }
+    }
+
+    private static func shoeFit(_ token: String?) -> ShoeFit? {
+        switch token {
+        case "W", "WOMENS", "WOMEN", "WOMAN", "LADIES", "WMN", "女": .womens
+        case "M", "MENS", "MEN", "MAN", "男": .mens
+        default: nil
+        }
+    }
+
+    private static func whole(_ value: Double) -> Bool { abs(value - value.rounded()) < 0.01 }
+
+    private static func half(_ value: Double) -> Bool {
+        !whole(value) && abs(value * 2 - (value * 2).rounded()) < 0.01
+    }
 
     static func numbers(in label: String) -> [Double] {
         guard let regex = try? NSRegularExpression(pattern: #"[0-9]+(?:\.[0-9]+)?"#) else { return [] }

@@ -8,7 +8,9 @@ enum Ranker {
         objective: HuntObjective,
         currency: String,
         excluding: Set<String>,
-        seed: Int = 0
+        seed: Int = 0,
+        size: SizeProfile? = nil,
+        shoeLabels: ShoeSystem = .us
     ) -> [Offer] {
         let priced = offers.filter { offer in
             offer.currency == currency && StockGate.buyable(offer) && TitleGate.allows(offer.title, spec: spec)
@@ -23,17 +25,25 @@ enum Ranker {
         let fresh = pool.filter { !excluding.contains($0.productID) }
         if !fresh.isEmpty { pool = fresh }
         let ranked = pool.sorted { lhs, rhs in
+            if let size {
+                let leftFit = SizeMatch.distance(label: lhs.sizeLabel, slot: lhs.slot, size: size, shoeLabels: shoeLabels) ?? 9
+                let rightFit = SizeMatch.distance(label: rhs.sizeLabel, slot: rhs.slot, size: size, shoeLabels: shoeLabels) ?? 9
+                if leftFit != rightFit { return leftFit < rightFit }
+            }
             switch objective {
             case .lowestPrice:
                 if lhs.price != rhs.price { return lhs.price < rhs.price }
+                if lhs.lowStock != rhs.lowStock { return rhs.lowStock }
                 return score(lhs, spec, plan) > score(rhs, spec, plan)
             case .biggestDiscount:
                 if lhs.discountFraction != rhs.discountFraction { return lhs.discountFraction > rhs.discountFraction }
+                if lhs.lowStock != rhs.lowStock { return rhs.lowStock }
                 return lhs.price < rhs.price
             case .bestMatch:
                 let left = score(lhs, spec, plan)
                 let right = score(rhs, spec, plan)
                 if left != right { return left > right }
+                if lhs.lowStock != rhs.lowStock { return rhs.lowStock }
                 return lhs.price < rhs.price
             }
         }
@@ -99,7 +109,9 @@ enum Composer {
         currency: String,
         budget: Double,
         excluding: Set<String>,
-        seed: Int = 0
+        seed: Int = 0,
+        size: SizeProfile? = nil,
+        shoeLabels: ShoeSystem = .us
     ) -> [SlotPick] {
         var chosenColors: [ColorFamily] = []
         var taken = Set<String>()
@@ -113,7 +125,9 @@ enum Composer {
                 objective: objective,
                 currency: currency,
                 excluding: excluding,
-                seed: seed
+                seed: seed,
+                size: size,
+                shoeLabels: shoeLabels
             )
             let remaining = ranked.filter { !taken.contains($0.productID) }
             let compatible = remaining.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
@@ -127,7 +141,7 @@ enum Composer {
             taken.insert(best.productID)
             if let family = best.colorFamily { chosenColors.append(family) }
         }
-        repair(&picks, budget: budget, hold: excluding)
+        repair(&picks, budget: budget, hold: excluding, size: size, shoeLabels: shoeLabels)
         picks.sort { order($0.slot) < order($1.slot) }
         return picks
     }
@@ -143,7 +157,9 @@ enum Composer {
         seed: Int = 0,
         avoiding: [Set<String>] = [],
         openSet: Set<String>? = nil,
-        limit: Int = 3
+        limit: Int = 3,
+        size: SizeProfile? = nil,
+        shoeLabels: ShoeSystem = .us
     ) -> [[SlotPick]] {
         var sets: [[SlotPick]] = []
         var used = excluding
@@ -158,7 +174,9 @@ enum Composer {
                 currency: currency,
                 budget: budget,
                 excluding: used,
-                seed: seed + attempt
+                seed: seed + attempt,
+                size: size,
+                shoeLabels: shoeLabels
             )
             attempt += 1
             let ids = Set(picks.map(\.chosen.productID))
@@ -217,13 +235,18 @@ enum Composer {
         return true
     }
 
-    private static func repair(_ picks: inout [SlotPick], budget: Double, hold: Set<String>) {
+    private static func repair(_ picks: inout [SlotPick], budget: Double, hold: Set<String>, size: SizeProfile?, shoeLabels: ShoeSystem) {
         func total(_ picks: [SlotPick]) -> Double { picks.reduce(0) { $0 + $1.chosen.price } }
         while total(picks) > budget + 0.5 {
             var best: (index: Int, offer: Offer, saved: Double)?
             for (index, pick) in picks.enumerated() {
                 let taken = Set(picks.enumerated().filter { $0.offset != index }.map(\.element.chosen.productID))
                 for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) && !taken.contains(alternate.productID) {
+                    if let size {
+                        let worn = SizeMatch.distance(label: pick.chosen.sizeLabel, slot: pick.slot, size: size, shoeLabels: shoeLabels) ?? 9
+                        let next = SizeMatch.distance(label: alternate.sizeLabel, slot: alternate.slot, size: size, shoeLabels: shoeLabels) ?? 9
+                        if next > worn { continue }
+                    }
                     let saved = pick.chosen.price - alternate.price
                     if best == nil || saved > best!.saved {
                         best = (index, alternate, saved)

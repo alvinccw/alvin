@@ -68,7 +68,9 @@ public actor HuntService {
             excluding: excluding,
             seed: seed,
             avoiding: avoiding,
-            openSet: openSet
+            openSet: openSet,
+            size: size,
+            shoeLabels: shopped.shoeLabels
         )
         let groups = sets.isEmpty ? [[SlotPick]()] : Composer.preferComplete(sets, dressRequested: dressSpec)
         return groups.map { picks in
@@ -179,7 +181,9 @@ public actor HuntService {
             plan: plan,
             objective: objective,
             currency: market.currency,
-            excluding: []
+            excluding: [],
+            size: size,
+            shoeLabels: market.shoeLabels
         )).prefix(24))
         return HuntResult(offers: offers, notice: Markets.fallbackNotice(asked: asked, shopped: market, language: profile.appLanguage))
     }
@@ -264,6 +268,9 @@ public actor HuntService {
             }
         }
         tagged.sort { lhs, rhs in
+            let leftFit = listedDistance(lhs.1.sizeNames, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
+            let rightFit = listedDistance(rhs.1.sizeNames, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
+            if leftFit != rightFit { return leftFit < rightFit }
             let left = includeHits(lhs.1.name, spec)
             let right = includeHits(rhs.1.name, spec)
             if left != right { return left > right }
@@ -366,6 +373,11 @@ public actor HuntService {
             }
         }
         return (spec.slot, offers, reached)
+    }
+
+    private func listedDistance(_ names: [String], slot: GarmentSlot, size: SizeProfile, shoeLabels: ShoeSystem) -> Int {
+        guard !names.isEmpty else { return 1 }
+        return names.compactMap { SizeMatch.distance(label: $0, slot: slot, size: size, shoeLabels: shoeLabels) }.min() ?? 9
     }
 
     private func includeHits(_ name: String, _ spec: SlotSpec) -> Int {

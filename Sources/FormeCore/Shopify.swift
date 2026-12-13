@@ -97,7 +97,7 @@ enum ShopifyParser {
         let brand = (product.vendor?.isEmpty == false ? product.vendor! : fallbackBrand)
         var offers: [Offer] = []
         for variant in product.variants ?? [] {
-            guard variant.available == true else { continue }
+            guard sellable(variant) else { continue }
             let parts = sizeAndColor(variant, options: product.options ?? [])
             guard SizeMatch.matches(label: parts.size, slot: slot, size: size, shoeLabels: .us) else { continue }
             guard let price = variant.price?.dollars, price > 0, price < 2000 else { continue }
@@ -120,11 +120,25 @@ enum ShopifyParser {
                 currency: "USD",
                 imageURL: image,
                 productURL: page,
-                lowStock: false,
+                lowStock: fewLeft(variant),
                 rating: nil
             ))
         }
         return offers.filter(StockGate.buyable)
+    }
+
+    /// Tracked inventory at zero is a backorder, not a size on the shelf.
+    private static func sellable(_ variant: SHPageVariant) -> Bool {
+        guard variant.available == true else { return false }
+        if variant.inventoryManagement?.isEmpty == false, let qty = variant.inventoryQuantity, qty <= 0 {
+            return false
+        }
+        return true
+    }
+
+    private static func fewLeft(_ variant: SHPageVariant) -> Bool {
+        guard variant.inventoryManagement?.isEmpty == false, let qty = variant.inventoryQuantity else { return false }
+        return qty > 0 && qty <= 3
     }
 
     /// The product page opened on the size the store said was available.
@@ -293,11 +307,15 @@ private struct SHPageVariant: Decodable {
     var option2: String?
     var option3: String?
     var featuredImage: SHPageImage?
+    var inventoryQuantity: Int?
+    var inventoryManagement: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, available, price, option1, option2, option3
         case compareAt = "compare_at_price"
         case featuredImage = "featured_image"
+        case inventoryQuantity = "inventory_quantity"
+        case inventoryManagement = "inventory_management"
     }
 }
 

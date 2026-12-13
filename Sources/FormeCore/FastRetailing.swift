@@ -117,8 +117,8 @@ enum FastRetailingParser {
         for variant in result.l2s ?? [] {
             if variant.sales == false { continue }
             let stock = stocks[variant.l2Id.value]
-            let code = stock?.statusCode ?? ""
-            guard code == "IN_STOCK" || code == "LOW_STOCK" else { continue }
+            let state = stockState(code: stock?.code ?? "", quantity: stock?.quantity)
+            guard state.inStock else { continue }
             let sizeName = variant.size?.name ?? ""
             guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
             guard let current = variant.prices?.current, current.value.isFinite, current.value > 0 else { continue }
@@ -145,7 +145,7 @@ enum FastRetailingParser {
                 currency: current.currency.code,
                 imageURL: image,
                 productURL: page,
-                lowStock: code == "LOW_STOCK",
+                lowStock: state.low,
                 rating: rating ?? result.rating?.average
             ))
         }
@@ -165,6 +165,19 @@ enum FastRetailingParser {
         case .womens:
             return gender.isEmpty || gender == "WOMEN" || gender == "UNISEX"
         }
+    }
+
+    /// A counted zero is out, even when a status still says in stock. A positive count with no status is in stock.
+    private static func stockState(code: String, quantity: Double?) -> (inStock: Bool, low: Bool) {
+        let normalized = code.uppercased().replacingOccurrences(of: " ", with: "_")
+        if let quantity, quantity <= 0 { return (false, false) }
+        let lowCode = normalized == "LOW_STOCK" || normalized == "FEW"
+        let inCode = lowCode || normalized == "IN_STOCK" || normalized == "AVAILABLE"
+        if let quantity, quantity > 0, inCode || normalized.isEmpty {
+            return (true, lowCode || quantity <= 3)
+        }
+        if inCode, quantity == nil { return (true, lowCode) }
+        return (false, false)
     }
 
     private static func imageURL(_ images: FRImages?, colorCode: String?) -> URL? {
@@ -279,6 +292,29 @@ private struct FRStockResponse: Decodable {
 
 private struct FRStock: Decodable {
     var statusCode: String?
+    var status: String?
+    var quantity: Double?
+
+    var code: String {
+        (statusCode ?? status ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case statusCode, status, quantity
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        statusCode = try container.decodeIfPresent(String.self, forKey: .statusCode)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        if let number = try? container.decode(Double.self, forKey: .quantity) {
+            quantity = number
+        } else if let text = try? container.decode(String.self, forKey: .quantity) {
+            quantity = Double(text)
+        } else {
+            quantity = nil
+        }
+    }
 }
 
 struct FlexString: Decodable {

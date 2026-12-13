@@ -85,6 +85,7 @@ public enum FitEngine {
             shoeUK: shoes.uk,
             shoeEU: shoes.eu,
             shoeCM: shoes.cm,
+            shoeFit: profile.shoeFit,
             summary: summary,
             notes: notes(profile)
         )
@@ -136,6 +137,11 @@ public enum FitEngine {
         case .womens:
             return (roundHalf(us), roundHalf(us - 2.5), roundHalf(us + 30.5), roundHalf(us + 17))
         }
+    }
+
+    /// The same foot written as a US size on the scale the label uses.
+    static func unitedStates(size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {
+        usSize(from: size, system: system, fit: fit)
     }
 
     private static func usSize(from size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {

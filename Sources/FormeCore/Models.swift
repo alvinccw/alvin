@@ -351,6 +351,7 @@ public struct SizeProfile: Hashable, Sendable {
     public var shoeUK: Double
     public var shoeEU: Double
     public var shoeCM: Double
+    public var shoeFit: ShoeFit
     public var summary: String
     public var notes: [String]
 }
