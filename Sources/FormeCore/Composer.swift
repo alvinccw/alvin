@@ -24,6 +24,7 @@ enum Ranker {
         pool = pool.filter { seen.insert($0.id).inserted }
         let fresh = pool.filter { !excluding.contains($0.productID) }
         if !fresh.isEmpty { pool = fresh }
+        pool = namedProducts(pool, spec: spec)
         let ranked = pool.sorted { lhs, rhs in
             if let size {
                 let leftFit = SizeMatch.distance(label: lhs.sizeLabel, slot: lhs.slot, size: size, shoeLabels: shoeLabels) ?? 9
@@ -76,9 +77,15 @@ enum Ranker {
         return turned.flatMap { grouped[$0] ?? [] }
     }
 
+    /// When several products name the slot, a cheaper title that does not is left out.
+    private static func namedProducts(_ pool: [Offer], spec: SlotSpec) -> [Offer] {
+        let named = Set(pool.filter { TitleGate.names($0.title, spec: spec) }.map(\.productID))
+        guard named.count >= 3 else { return pool }
+        return pool.filter { named.contains($0.productID) }
+    }
+
     static func score(_ offer: Offer, _ spec: SlotSpec, _ plan: LookPlan) -> Double {
-        let title = offer.title.lowercased()
-        let hits = spec.include.filter { title.contains($0) }.count
+        let hits = TitleGate.hitCount(offer.title, spec: spec)
         var color = 0.4
         if let family = offer.colorFamily {
             if family == plan.color.base { color = 1.5 }

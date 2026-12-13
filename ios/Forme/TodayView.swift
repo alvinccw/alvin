@@ -133,7 +133,7 @@ struct TodayView: View {
                 ForEach(Array(model.sets.enumerated()), id: \.offset) { index, outfit in
                     FormeChip(
                         title: "\(L10n.text("Look", model.languageCode)) \(index + 1)",
-                        detail: Format.money(outfit.total, outfit.currency),
+                        detail: leadName(outfit),
                         selected: index == model.setIndex
                     ) {
                         model.selectSet(index)
@@ -142,6 +142,13 @@ struct TodayView: View {
                 }
             }
         }
+    }
+
+    private func leadName(_ outfit: OutfitBundle) -> String {
+        let piece = outfit.pieces.first { $0.slot == .dress || $0.slot == .top } ?? outfit.pieces.first
+        let title = piece?.chosen.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard title.count > 22 else { return title }
+        return String(title.prefix(21)) + "…"
     }
 
     private var occasionRow: some View {

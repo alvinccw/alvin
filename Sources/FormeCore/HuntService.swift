@@ -176,7 +176,7 @@ public actor HuntService {
                 market = fallback
             }
         }
-        let offers = Array(Composer.oneEach(Ranker.prepare(
+        let ranked = Ranker.prepare(
             collected.offers[slot] ?? [],
             spec: spec,
             plan: plan,
@@ -185,7 +185,11 @@ public actor HuntService {
             excluding: [],
             size: size,
             shoeLabels: market.shoeLabels
-        )).prefix(24))
+        )
+        let words = TitleGate.queryWords(trimmed)
+        let matched = ranked.filter { TitleGate.covers($0.title, words: words) }
+        let focused = Set(matched.map(\.productID)).count >= 3 ? matched : ranked
+        let offers = Array(Composer.oneEach(focused).prefix(24))
         return HuntResult(offers: offers, notice: Markets.fallbackNotice(asked: asked, shopped: market, language: profile.appLanguage))
     }
 

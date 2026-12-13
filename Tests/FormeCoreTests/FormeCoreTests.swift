@@ -1032,6 +1032,32 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(TitleGate.allows("革靴", spec: piece(.accessory)))
     }
 
+    func testACheaperUnnamedPieceDoesNotReplaceTheGarment() {
+        let look = plan(allowed: [.navy, .white, .black], base: .navy)
+        let sets = Composer.composeMany(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "a", title: "Oxford shirt", color: .navy, price: 40),
+                    sampleOffer(id: "b", title: "Oxford shirt", color: .white, price: 30),
+                    sampleOffer(id: "c", title: "Linen shirt", color: .black, price: 25),
+                    sampleOffer(id: "tote", title: "Canvas tote", color: .navy, price: 5),
+                ],
+            ],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 200,
+            excluding: []
+        )
+        XCTAssertEqual(sets.first?.first?.chosen.id, "c")
+        XCTAssertTrue(TitleGate.covers("Oxford shirt", words: TitleGate.queryWords("oxford shirt")))
+        XCTAssertFalse(TitleGate.covers("Linen shirt", words: TitleGate.queryWords("oxford shirt")))
+        XCTAssertEqual(TitleGate.queryWords("the oxford shirt"), ["oxford", "shirt"])
+        let tops = SlotSpec(slot: .top, title: "Top", queries: [], include: ["top", "shirt"], exclude: [], required: true)
+        XCTAssertEqual(TitleGate.hitCount("Stopwatch", spec: tops), 0)
+        XCTAssertEqual(TitleGate.hitCount("Oxford shirt", spec: tops), 1)
+    }
+
     func testAnotherLookDoesNotRepeatTheShownSets() {
         let look = LookPlan(
             slots: [spec(.top), spec(.shoes)],

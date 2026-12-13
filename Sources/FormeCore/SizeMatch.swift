@@ -427,6 +427,37 @@ enum TitleGate {
         }
     }
 
+    /// How many of the slot's own words appear in the title.
+    static func hitCount(_ title: String, spec: SlotSpec) -> Int {
+        let hay = title.lowercased()
+        return spec.include.filter { term in
+            let needle = term.lowercased()
+            if needle.unicodeScalars.contains(where: { $0.value > 127 }) || needle.contains("-") {
+                return containsScript(hay, needle)
+            }
+            return containsWord(hay, needle)
+        }.count
+    }
+
+    /// Words worth requiring from a search such as "oxford shirt".
+    static func queryWords(_ query: String) -> [String] {
+        let skip: Set<String> = ["the", "and", "for", "with", "a", "an"]
+        var seen = Set<String>()
+        return query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { word in
+            word.count >= 3 && !skip.contains(word) && seen.insert(word).inserted
+        }
+    }
+
+    /// Every search word is in the title. "Oxford shirt" does not cover "Linen shirt".
+    static func covers(_ title: String, words: [String]) -> Bool {
+        guard !words.isEmpty else { return true }
+        let hay = title.lowercased()
+        return words.allSatisfy { word in
+            if word.unicodeScalars.contains(where: { $0.value > 127 }) { return hay.contains(word) }
+            return containsWord(hay, word)
+        }
+    }
+
     /// Keep products whose title names the slot when several do. A thin result stays as it is.
     static func preferred<T>(_ items: [T], spec: SlotSpec, minimum: Int, name: (T) -> String) -> [T] {
         let named = items.filter { names(name($0), spec: spec) }
