@@ -124,7 +124,7 @@ enum SizeMatch {
             switch labels {
             case .cm:
                 if number >= 21 && number <= 34, close(number, size.shoeCM) { return true }
-                if number >= 35 && number <= 50, close(number, size.shoeEU) { return true }
+                if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
             case .eu:
                 if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
                 if number >= 21 && number <= 33, close(number, size.shoeCM) { return true }

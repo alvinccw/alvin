@@ -158,8 +158,9 @@ struct OnboardingView: View {
             StepperRow(title: t("Weight"), value: weightText, minus: { nudgeWeight(-1) }, plus: { nudgeWeight(1) })
             StepperRow(title: t("Shoe"), value: shoeText, minus: { nudgeShoe(-1) }, plus: { nudgeShoe(1) })
             ChoiceGrid(items: Array(ShoeSystem.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == shoeSystem }) { item in
+                let fitScale = department?.shoeFit(keeping: shoeFit) ?? shoeFit
+                shoeSize = FitEngine.size(in: item, size: shoeSize, from: shoeSystem, fit: fitScale)
                 shoeSystem = item
-                shoeSize = min(max(shoeSize, item.range.lowerBound), item.range.upperBound)
             }
         }
         .padding(.top, 8)

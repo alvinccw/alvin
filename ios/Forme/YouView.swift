@@ -54,8 +54,9 @@ struct YouView: View {
                     StepperRow(title: t("Weight"), value: weightText, minus: { nudgeWeight(-1) }, plus: { nudgeWeight(1) })
                     StepperRow(title: t("Shoe"), value: "\(Format.sizeNumber(draft.shoeSize)) \(draft.shoeSystem.title)", minus: { nudgeShoe(-1) }, plus: { nudgeShoe(1) })
                     ChoiceGrid(items: Array(ShoeSystem.allCases), title: { $0.title }, detail: { _ in nil }, isSelected: { $0 == draft.shoeSystem }) { item in
+                        let fitScale = draft.department.shoeFit(keeping: draft.shoeFit)
+                        draft.shoeSize = FitEngine.size(in: item, size: draft.shoeSize, from: draft.shoeSystem, fit: fitScale)
                         draft.shoeSystem = item
-                        draft.shoeSize = min(max(draft.shoeSize, item.range.lowerBound), item.range.upperBound)
                     }
 
                     SectionLabel(text: t("Fit"))

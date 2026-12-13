@@ -176,6 +176,7 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(ShoeSystem.uk.range.contains(3.5))
         XCTAssertEqual(FitEngine.size(in: .cm, size: 15, from: .us, fit: .mens), 33)
         XCTAssertTrue(ShoeSystem.cm.range.contains(33))
+        XCTAssertTrue(ShoeSystem.cm.range(for: .mens).contains(FitEngine.size(in: .cm, size: 9, from: .us, fit: .mens)))
         XCTAssertEqual(FitEngine.size(in: .us, size: 1.5, from: .uk, fit: .womens), 4)
         XCTAssertTrue(ShoeSystem.us.range(for: .womens).contains(4))
         var small = ShopperProfile.sample
@@ -190,6 +191,12 @@ final class FormeCoreTests: XCTestCase {
         let largeSize = FitEngine.make(large)
         XCTAssertTrue(SizeMatch.matches(label: "34", slot: .shoes, size: largeSize, shoeLabels: .cm))
         XCTAssertTrue(SizeMatch.matches(label: "340", slot: .shoes, size: largeSize, shoeLabels: .cm))
+        var euro = ShopperProfile.sample
+        euro.department = .womens
+        euro.shoeFit = .womens
+        euro.shoeSystem = .eu
+        euro.shoeSize = 34.5
+        XCTAssertTrue(SizeMatch.matches(label: "34.5", slot: .shoes, size: FitEngine.make(euro), shoeLabels: .cm))
     }
 
     func testBestMatchRepairsDownToTheBudget() {
