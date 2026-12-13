@@ -1033,6 +1033,8 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(TitleGate.names("ドレスパンツ", spec: bottoms))
         XCTAssertTrue(TitleGate.names("ドレススカート", spec: bottoms))
         XCTAssertTrue(TitleGate.allows("ドレスパンツ（ブラック）", spec: bottoms))
+        XCTAssertTrue(TitleGate.allows("ドレスパンツ レギュラー", spec: bottoms))
+        XCTAssertTrue(TitleGate.names("ドレスパンツ レディース", spec: bottoms))
         XCTAssertFalse(TitleGate.allows("ロングドレス（インナーパンツ付き）", spec: bottoms))
         XCTAssertFalse(TitleGate.names("ロングドレス（インナーパンツ付き）", spec: bottoms))
         XCTAssertFalse(TitleGate.allows("ドレス（スカート付き）", spec: bottoms))
@@ -1319,6 +1321,18 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(updated.savings, 20)
         XCTAssertTrue(updated.pieces.first?.chosen.lowStock ?? false)
         XCTAssertEqual(updated.createdAt, checked)
+        var photo = shirt
+        photo.imageURL = URL(string: "https://www.uniqlo.com/photo.jpg")
+        var blank = sale
+        blank.imageURL = nil
+        let kept = FreshPrice.refresh(
+            outfitBundle([SlotPick(slot: .top, chosen: photo, alternates: [])]),
+            readings: [FreshPrice.key(photo): .current([blank])],
+            language: "en",
+            now: checked
+        )
+        XCTAssertEqual(kept.pieces.first?.chosen.imageURL, photo.imageURL)
+        XCTAssertEqual(kept.pieces.first?.chosen.price, 20)
     }
 
     func testASoldOutSizeLeavesTheOutfit() {
@@ -1363,12 +1377,40 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(updated.pieces.first?.chosen.currency, "USD")
     }
 
-    func testAnUnreadableStorePageIsNotTreatedAsSoldOut() {
+    func testAnUnreadableStorePageIsNotTreatedAsSoldOut() throws {
         let size = FitEngine.make(.sample)
         XCTAssertNil(ShopifyParser.stocked(from: Data("nope".utf8), domain: "www.allbirds.com", fallbackBrand: "Allbirds", slot: .shoes, size: size))
         XCTAssertEqual(ShopifyParser.stocked(from: Data(shopifyProductJS.utf8), domain: "www.allbirds.com", fallbackBrand: "Allbirds", slot: .shoes, size: size)?.count, 1)
         XCTAssertFalse(HongKongParser.answered(Data("nope".utf8)))
         XCTAssertTrue(HongKongParser.answered(Data(hongKongDetailJSON.utf8)))
+        let xlStock = #"{"status":"ok","result":{"3":{"statusCode":"IN_STOCK","quantity":5}}}"#
+        let kept = try FastRetailingParser.offers(
+            detail: Data(detailJSON.utf8),
+            stock: Data(xlStock.utf8),
+            store: store,
+            slot: .top,
+            size: size,
+            shoeLabels: .us,
+            department: .womens,
+            rating: nil,
+            productID: "E1-000",
+            fallbackName: "Oxford Shirt",
+            savedPiece: true
+        )
+        XCTAssertEqual(kept.map(\.sizeLabel), ["XL"])
+        XCTAssertThrowsError(try FastRetailingParser.offers(
+            detail: Data(detailJSON.utf8),
+            stock: Data("nope".utf8),
+            store: store,
+            slot: .top,
+            size: size,
+            shoeLabels: .us,
+            department: .mens,
+            rating: nil,
+            productID: "E1-000",
+            fallbackName: "Oxford Shirt",
+            savedPiece: true
+        ))
     }
 }
 

@@ -195,7 +195,15 @@ public actor HuntService {
 
     /// Asks each store for the current price and stock of the pieces already on screen.
     public func recheck(_ bundles: [OutfitBundle], profile: ShopperProfile) async -> [OutfitBundle] {
+        let readings = await priceReadings(for: bundles, profile: profile)
         if Task.isCancelled { return bundles }
+        let now = Date()
+        return bundles.map { FreshPrice.refresh($0, readings: readings, language: profile.appLanguage, now: now) }
+    }
+
+    /// Live prices for the pieces in these outfits. Apply them to the outfits on screen after the check, so a swap made while it ran stays.
+    public func priceReadings(for bundles: [OutfitBundle], profile: ShopperProfile) async -> [String: FreshPrice.Reading] {
+        if Task.isCancelled { return [:] }
         var unique: [Offer] = []
         var seen = Set<String>()
         for bundle in bundles {
@@ -221,9 +229,7 @@ public actor HuntService {
                 readings[key] = reading
             }
         }
-        if Task.isCancelled { return bundles }
-        let now = Date()
-        return bundles.map { FreshPrice.refresh($0, readings: readings, language: profile.appLanguage, now: now) }
+        return readings
     }
 
     private func reading(for offer: Offer, profile: ShopperProfile) async -> FreshPrice.Reading {
@@ -239,7 +245,7 @@ public actor HuntService {
                 gender: "",
                 price: offer.price,
                 originPrice: offer.compareAt,
-                imagePath: nil,
+                imagePath: offer.imageURL?.absoluteString,
                 rating: offer.rating,
                 inStock: true
             )

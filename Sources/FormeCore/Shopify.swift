@@ -74,7 +74,7 @@ struct ShopifyClient: Sendable {
         guard !safe.isEmpty, let page = URL(string: "https://\(domain)/products/\(safe).js") else { return nil }
         do {
             let data = try await http.data(FormeHTTP.request(url: page, clientID: nil, timeout: 8))
-            return ShopifyParser.stocked(from: data, domain: domain, fallbackBrand: brand, slot: slot, size: size)
+            return ShopifyParser.stocked(from: data, domain: domain, fallbackBrand: brand, slot: slot, size: size, savedPiece: true)
         } catch {
             return nil
         }
@@ -98,13 +98,13 @@ enum ShopifyParser {
     }
 
     /// Nil when the page is not a product. An empty list means the page parsed and no size is for sale.
-    static func stocked(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) -> [Offer]? {
+    static func stocked(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile, savedPiece: Bool = false) -> [Offer]? {
         guard (try? JSONDecoder().decode(SHProductPage.self, from: data)) != nil else { return nil }
-        return confirmed(from: data, domain: domain, fallbackBrand: fallbackBrand, slot: slot, size: size)
+        return confirmed(from: data, domain: domain, fallbackBrand: fallbackBrand, slot: slot, size: size, savedPiece: savedPiece)
     }
 
     /// `product.js` is the store's own variant list. A size is kept only when that variant is available.
-    static func confirmed(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile) -> [Offer] {
+    static func confirmed(from data: Data, domain: String, fallbackBrand: String, slot: GarmentSlot, size: SizeProfile, savedPiece: Bool = false) -> [Offer] {
         guard let product = try? JSONDecoder().decode(SHProductPage.self, from: data) else { return [] }
         let title = product.title ?? ""
         guard TitleGate.allows(title, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
@@ -117,7 +117,9 @@ enum ShopifyParser {
         for variant in product.variants ?? [] {
             guard sellable(variant) else { continue }
             let parts = sizeAndColor(variant, options: product.options ?? [])
-            guard SizeMatch.matches(label: parts.size, slot: slot, size: size, shoeLabels: .us) else { continue }
+            if !savedPiece {
+                guard SizeMatch.matches(label: parts.size, slot: slot, size: size, shoeLabels: .us) else { continue }
+            }
             guard let price = variant.price?.dollars, price > 0, price < 2000 else { continue }
             let compareRaw = variant.compareAt?.dollars ?? 0
             let compare = compareRaw > price + 0.009 ? compareRaw : nil

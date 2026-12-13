@@ -96,7 +96,8 @@ struct HongKongClient: Sendable {
                 slot: slot,
                 size: size,
                 shoeLabels: shoeLabels,
-                department: department
+                department: department,
+                savedPiece: true
             )
         } catch {
             return nil
@@ -143,9 +144,12 @@ enum HongKongParser {
         slot: GarmentSlot,
         size: SizeProfile,
         shoeLabels: ShoeSystem,
-        department: Department
+        department: Department,
+        savedPiece: Bool = false
     ) -> [Offer] {
-        guard accepts(sex: product.sex, english: product.sexEnglish, gender: product.gender, department: department) else { return [] }
+        if !savedPiece {
+            guard accepts(sex: product.sex, english: product.sexEnglish, gender: product.gender, department: department) else { return [] }
+        }
         guard TitleGate.allows(product.name, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
             return []
         }
@@ -189,7 +193,9 @@ enum HongKongParser {
                 continue
             }
             let sizeName = string(row["sizeText"]) ?? string(row["size"]) ?? ""
-            guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            if !savedPiece {
+                guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            }
             let price = number(row["varyPrice"]) ?? number(row["price"]) ?? product.price
             guard price > 0 else { continue }
             let listed = number(row["price"]) ?? product.originPrice ?? price

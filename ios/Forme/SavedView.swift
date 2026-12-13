@@ -84,9 +84,10 @@ struct SavedView: View {
                 .navigationTitle(L10n.text(bundle.occasion.title, model.languageCode))
                 .navigationBarTitleDisplayMode(.inline)
                 .task(id: bundle.id) {
-                    if let newer = await model.recheck(bundle) {
-                        open = newer
-                    }
+                    let id = bundle.id
+                    guard let newer = await model.recheck(bundle) else { return }
+                    guard !Task.isCancelled, model.saved.contains(where: { $0.id == id }) else { return }
+                    open = newer
                 }
             }
         }

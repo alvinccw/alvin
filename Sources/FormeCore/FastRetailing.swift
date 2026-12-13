@@ -96,7 +96,8 @@ struct FastRetailingClient: Sendable {
                 department: department,
                 rating: product.rating,
                 productID: product.productID,
-                fallbackName: product.name
+                fallbackName: product.name,
+                savedPiece: true
             )
         } catch {
             return nil
@@ -135,18 +136,29 @@ enum FastRetailingParser {
         department: Department,
         rating: Double?,
         productID: String,
-        fallbackName: String
+        fallbackName: String,
+        savedPiece: Bool = false
     ) throws -> [Offer] {
         let detail = try JSONDecoder().decode(FRDetail.self, from: data)
         guard detail.status == "ok", let result = detail.result else { throw HTTPFailure(status: 0) }
         let gender = result.genderName ?? result.genderCategory
-        guard accepts(gender: gender, department: department) else { return [] }
+        if !savedPiece {
+            guard accepts(gender: gender, department: department) else { return [] }
+        }
         let name = result.name ?? fallbackName
         let resolvedID = result.productId ?? productID
         guard TitleGate.allows(name, spec: SlotSpec(slot: slot, title: slot.title, queries: [], include: [], exclude: StyleEngine.excludes(for: slot), required: true)) else {
             return []
         }
-        let stocks = (try? JSONDecoder().decode(FRStockResponse.self, from: stockData).result) ?? [:]
+        let stocks: [String: FRStock]
+        if savedPiece {
+            guard let decoded = try? JSONDecoder().decode(FRStockResponse.self, from: stockData), let result = decoded.result else {
+                throw HTTPFailure(status: 0)
+            }
+            stocks = result
+        } else {
+            stocks = (try? JSONDecoder().decode(FRStockResponse.self, from: stockData).result) ?? [:]
+        }
         var offers: [Offer] = []
         for variant in result.l2s ?? [] {
             if variant.sales == false { continue }
@@ -154,7 +166,9 @@ enum FastRetailingParser {
             let state = stockState(code: stock?.code ?? "", quantity: stock?.quantity)
             guard state.inStock else { continue }
             let sizeName = variant.size?.name ?? ""
-            guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            if !savedPiece {
+                guard SizeMatch.matches(label: sizeName, slot: slot, size: size, shoeLabels: shoeLabels) else { continue }
+            }
             guard let current = variant.prices?.current, current.value.isFinite, current.value > 0 else { continue }
             let compare = variant.prices?.compareAt
             let colorName = variant.color?.name ?? ""

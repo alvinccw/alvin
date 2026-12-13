@@ -1,18 +1,18 @@
 import Foundation
 
-enum FreshPrice {
+public enum FreshPrice {
     /// A store answered with the sizes it can sell now, or the check did not complete.
-    enum Reading {
+    public enum Reading: Sendable {
         case unchanged
         case current([Offer])
     }
 
-    static func key(_ offer: Offer) -> String {
+    public static func key(_ offer: Offer) -> String {
         "\(offer.brand)|\(offer.productID)|\(offer.slot.rawValue)"
     }
 
     /// Rewrites prices and stock from a live reading. A failed check keeps the previous numbers.
-    static func refresh(_ bundle: OutfitBundle, readings: [String: Reading], language: String, now: Date) -> OutfitBundle {
+    public static func refresh(_ bundle: OutfitBundle, readings: [String: Reading], language: String, now: Date) -> OutfitBundle {
         var copy = bundle
         var gone: [(String, String)] = []
         var touched = false
@@ -61,13 +61,21 @@ enum FreshPrice {
     }
 
     private static func match(_ offer: Offer, _ fresh: [Offer]) -> Offer? {
-        if let exact = fresh.first(where: { $0.id == offer.id }) { return exact }
-        let size = offer.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        let color = offer.colorName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return fresh.first { candidate in
-            candidate.productID == offer.productID
-                && candidate.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines) == size
-                && candidate.colorName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == color
+        let next: Offer?
+        if let exact = fresh.first(where: { $0.id == offer.id }) {
+            next = exact
+        } else {
+            let size = offer.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let color = offer.colorName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            next = fresh.first { candidate in
+                candidate.productID == offer.productID
+                    && candidate.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines) == size
+                    && candidate.colorName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == color
+            }
         }
+        guard var next else { return nil }
+        if next.imageURL == nil { next.imageURL = offer.imageURL }
+        if next.rating == nil { next.rating = offer.rating }
+        return next
     }
 }

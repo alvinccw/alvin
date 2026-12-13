@@ -119,8 +119,11 @@ final class AppModel {
         let token = dressGeneration
         isWorking = true
         statusLine = L10n.text("Checking what's in stock in your size.", languageCode)
-        let updated = await service.recheck(outfits, profile: profile)
+        let readings = await service.priceReadings(for: outfits, profile: profile)
         guard token == dressGeneration else { return }
+        let current = sets.isEmpty ? (bundle.map { [$0] } ?? []) : sets
+        let now = Date()
+        let updated = current.map { FreshPrice.refresh($0, readings: readings, language: languageCode, now: now) }
         sets = updated
         let index = updated.indices.contains(setIndex) ? setIndex : 0
         setIndex = index
@@ -141,11 +144,9 @@ final class AppModel {
     func recheck(_ bundle: OutfitBundle) async -> OutfitBundle? {
         guard let profile else { return nil }
         let updated = await service.recheck([bundle], profile: profile).first
-        guard let updated else { return nil }
-        if let index = saved.firstIndex(where: { $0.id == updated.id }) {
-            saved[index] = updated
-            FormeStore.save(looks: saved)
-        }
+        guard let updated, let index = saved.firstIndex(where: { $0.id == updated.id }) else { return nil }
+        saved[index] = updated
+        FormeStore.save(looks: saved)
         if self.bundle?.id == updated.id, !isWorking {
             self.bundle = updated
             if sets.indices.contains(setIndex), sets[setIndex].id == updated.id {
