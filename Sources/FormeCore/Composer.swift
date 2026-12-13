@@ -197,22 +197,28 @@ enum Composer {
 
     private static func repair(_ picks: inout [SlotPick], budget: Double, hold: Set<String>) {
         func total(_ picks: [SlotPick]) -> Double { picks.reduce(0) { $0 + $1.chosen.price } }
-        guard total(picks) > budget + 0.5 else { return }
-        var best: (index: Int, offer: Offer, saved: Double)?
-        for (index, pick) in picks.enumerated() {
-            for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) {
-                let saved = pick.chosen.price - alternate.price
-                if best == nil || saved > best!.saved {
-                    best = (index, alternate, saved)
+        while total(picks) > budget + 0.5 {
+            var best: (index: Int, offer: Offer, saved: Double)?
+            for (index, pick) in picks.enumerated() {
+                for alternate in pick.alternates where alternate.price + 0.5 < pick.chosen.price && !hold.contains(alternate.productID) {
+                    let saved = pick.chosen.price - alternate.price
+                    if best == nil || saved > best!.saved {
+                        best = (index, alternate, saved)
+                    }
                 }
             }
+            if let best {
+                var pick = picks[best.index]
+                let previous = pick.chosen
+                pick.chosen = best.offer
+                pick.alternates = [previous] + pick.alternates.filter { $0.id != best.offer.id }
+                picks[best.index] = pick
+                continue
+            }
+            let optional: [GarmentSlot] = [.accessory, .outerwear]
+            guard let slot = optional.first(where: { slot in picks.contains { $0.slot == slot } }) else { return }
+            picks.removeAll { $0.slot == slot }
         }
-        guard let best else { return }
-        var pick = picks[best.index]
-        let previous = pick.chosen
-        pick.chosen = best.offer
-        pick.alternates = [previous] + pick.alternates.filter { $0.id != best.offer.id }
-        picks[best.index] = pick
     }
 
     private static func order(_ slot: GarmentSlot) -> Int {

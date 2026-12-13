@@ -5,6 +5,7 @@ struct YouView: View {
     var model: AppModel
     @State private var draft: ShopperProfile
     @State private var metric: Bool
+    @State private var confirmingClear = false
 
     init(model: AppModel) {
         self.model = model
@@ -83,10 +84,16 @@ struct YouView: View {
                         model.page = 0
                         Task { await model.dress(excluding: []) }
                     }
-                    Button(t("Clear my details"), role: .destructive) { model.reset() }
+                    Button(t("Clear my details"), role: .destructive) { confirmingClear = true }
                         .font(FormeFont.sans(15, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
+                        .alert(t("Clear my details"), isPresented: $confirmingClear) {
+                            Button(t("Clear my details"), role: .destructive) { model.reset() }
+                            Button(t("Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(t("This removes your size and saved outfits from this phone."))
+                        }
                 }
                 .padding(22)
             }

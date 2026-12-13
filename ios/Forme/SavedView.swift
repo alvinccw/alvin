@@ -46,6 +46,11 @@ struct SavedView: View {
                                     .formeCard()
                                 }
                                 .buttonStyle(.plain)
+                                .swipeActions {
+                                    Button(L10n.text("Delete", model.languageCode), role: .destructive) {
+                                        model.deleteSaved(bundle.id)
+                                    }
+                                }
                                 .contextMenu {
                                     Button(L10n.text("Delete", model.languageCode), role: .destructive) { model.deleteSaved(bundle.id) }
                                 }

@@ -217,6 +217,50 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(picks.first?.alternates.first?.id, "fancy")
     }
 
+    func testBudgetRepairKeepsSwappingUntilTheOutfitFits() {
+        var look = plan(allowed: [.navy, .black, .white], base: .navy)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "fancy-shirt", title: "Oxford shirt", color: .navy, price: 90),
+                    sampleOffer(id: "plain-shirt", title: "Shirt", color: .navy, price: 40),
+                ],
+                .shoes: [
+                    sampleOffer(id: "fancy-shoes", title: "Leather shoes", slot: .shoes, color: .black, price: 80),
+                    sampleOffer(id: "plain-shoes", title: "Shoes", slot: .shoes, color: .black, price: 20),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 70,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.id, "plain-shirt")
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.id, "plain-shoes")
+        XCTAssertLessThanOrEqual(picks.reduce(0) { $0 + $1.chosen.price }, 70)
+    }
+
+    func testBudgetRepairDropsTheExtraBeforeARequiredPiece() {
+        var look = plan(allowed: [.navy, .black], base: .navy)
+        look.slots = [spec(.top), spec(.shoes), spec(.accessory)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 60)],
+                .shoes: [sampleOffer(id: "shoes", title: "Leather shoes", slot: .shoes, color: .black, price: 50)],
+                .accessory: [sampleOffer(id: "belt", title: "Leather belt", slot: .accessory, color: .black, price: 40)],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 120,
+            excluding: []
+        )
+        XCTAssertEqual(Set(picks.map(\.slot)), [.top, .shoes])
+        XCTAssertEqual(picks.reduce(0) { $0 + $1.chosen.price }, 110)
+    }
+
     func testShoesPreferANeutralOverTheAccent() {
         var look = plan(allowed: [.navy, .pink, .black, .white], base: .navy, accent: .pink)
         look.slots = [spec(.top), spec(.shoes)]

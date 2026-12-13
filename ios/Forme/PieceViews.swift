@@ -29,9 +29,10 @@ struct LookBoard: View {
     private func piece(_ pick: SlotPick) -> some View {
         VStack(spacing: 8) {
             let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-            productPhoto(url: pick.chosen.imageURL, title: pick.chosen.title)
+            productPhoto(url: pick.chosen.imageURL, title: pick.chosen.title, fill: swatch(pick.chosen))
                 .frame(width: width(pick.slot), height: height(pick.slot))
                 .clipShape(shape)
+                .overlay(shape.stroke(FormeColor.line, lineWidth: 1))
                 .shadow(color: FormeColor.ink.opacity(0.12), radius: 12, y: 8)
             Text(L10n.text(pick.slot.title, language))
                 .font(FormeFont.sans(12, weight: .semibold))
@@ -118,21 +119,26 @@ enum FormeSwatch {
 }
 
 @ViewBuilder
-func productPhoto(url: URL?, title: String) -> some View {
+func productPhoto(url: URL?, title: String, fill: Color = FormeColor.chip) -> some View {
     if let url = url.flatMap(WebLink.page) {
         AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill()
             default:
-                FormeColor.chip
+                fill
             }
         }
         .accessibilityLabel(title)
     } else {
-        FormeColor.chip
+        fill
             .accessibilityLabel(title)
     }
+}
+
+private func swatch(_ offer: Offer) -> Color {
+    guard let family = offer.colorFamily else { return FormeColor.chip }
+    return FormeSwatch.color(family)
 }
 
 struct LookBody: View {
@@ -316,9 +322,10 @@ struct PieceCard: View {
     @ViewBuilder
     private var productImage: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        productPhoto(url: offer.imageURL, title: offer.title)
+        productPhoto(url: offer.imageURL, title: offer.title, fill: swatch(offer))
         .frame(width: 92, height: 122)
         .clipShape(shape)
+        .overlay(shape.stroke(FormeColor.line, lineWidth: 1))
     }
 }
 
@@ -347,9 +354,10 @@ struct SwapSheet: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                productPhoto(url: offer.imageURL, title: offer.title)
+                                productPhoto(url: offer.imageURL, title: offer.title, fill: swatch(offer))
                                     .frame(width: 64, height: 80)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(offer.title)
                                         .font(FormeFont.sans(16, weight: .semibold))
