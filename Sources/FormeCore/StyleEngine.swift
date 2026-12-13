@@ -168,12 +168,12 @@ public enum StyleEngine {
 
     private static func include(_ slot: GarmentSlot) -> [String] {
         switch slot {
-        case .top: ["shirt", "tee", "t-shirt", "blouse", "polo", "knit", "sweater", "oxford", "linen", "top", "襯衫", "恤衫", "T恤", "上衣", "針織", "毛衣", "シャツ", "ニット", "ブラウス", "ポロ"]
-        case .bottom: ["pant", "chino", "trouser", "jean", "short", "skirt", "jogger", "slack", "褲", "裤", "裙", "短褲", "牛仔褲", "パンツ", "ジーンズ", "スカート", "ショート"]
+        case .top: ["shirt", "tee", "t-shirt", "blouse", "polo", "knit", "sweater", "jumper", "oxford", "linen", "top", "襯衫", "恤衫", "T恤", "上衣", "針織", "毛衣", "シャツ", "ニット", "ブラウス", "ポロ", "セーター", "スウェット"]
+        case .bottom: ["pant", "chino", "trouser", "jean", "short", "skirt", "jogger", "slack", "褲", "裤", "裙", "短褲", "牛仔褲", "パンツ", "ジーンズ", "スカート", "ショート", "チノ", "ワイド"]
         case .dress: ["dress", "robe", "one-piece", "連身裙", "ワンピース", "洋裝"]
-        case .shoes: ["shoe", "sneaker", "sandal", "boot", "loafer", "鞋", "靴", "運動鞋", "涼鞋", "スニーカー", "サンダル", "ブーツ"]
-        case .outerwear: ["jacket", "coat", "blazer", "cardigan", "overshirt", "外套", "大衣", "夾克", "ジャケット", "コート"]
-        case .accessory: ["belt", "sock", "cap", "hat", "bag", "scarf", "皮帶", "襪子", "帽子", "袋子", "圍巾", "ベルト", "ソックス"]
+        case .shoes: ["shoe", "sneaker", "sandal", "boot", "loafer", "heel", "pump", "鞋", "靴", "運動鞋", "涼鞋", "スニーカー", "サンダル", "ブーツ", "ローファー", "パンプス"]
+        case .outerwear: ["jacket", "coat", "blazer", "cardigan", "overshirt", "parka", "windbreaker", "外套", "大衣", "夾克", "開襟", "ジャケット", "コート", "カーディガン", "パーカ", "ウィンドブレーカー"]
+        case .accessory: ["belt", "sock", "cap", "hat", "bag", "scarf", "皮帶", "襪子", "帽子", "袋子", "圍巾", "ベルト", "ソックス", "靴下"]
         }
     }
 }

@@ -420,7 +420,7 @@ enum TitleGate {
         return spec.include.contains { term in
             let needle = term.lowercased()
             if needle.unicodeScalars.contains(where: { $0.value > 127 }) {
-                return hay.contains(needle)
+                return containsScript(hay, needle)
             }
             return containsWord(hay, needle)
         }
@@ -438,18 +438,26 @@ enum TitleGate {
         let blocked: [String]
         switch slot {
         case .top:
-            blocked = ["褲", "裤", "裙", "鞋", "靴", "外套", "大衣", "襪", "パンツ", "スカート", "シューズ", "スニーカー", "ジャケット", "コート", "ソックス"]
+            blocked = ["褲", "裤", "裙", "鞋", "靴", "外套", "大衣", "襪", "靴下", "パンツ", "スカート", "シューズ", "スニーカー", "ジャケット", "コート", "ソックス"]
         case .bottom:
-            blocked = ["襯衫", "恤", "上衣", "外套", "大衣", "鞋", "靴", "襪", "シャツ", "ジャケット", "コート", "シューズ", "スニーカー", "ソックス"]
+            blocked = ["襯衫", "恤", "上衣", "外套", "大衣", "鞋", "靴", "襪", "靴下", "シャツ", "ジャケット", "コート", "シューズ", "スニーカー", "ソックス"]
         case .dress:
-            blocked = ["褲", "裤", "鞋", "靴", "外套", "大衣", "襪", "パンツ", "シューズ", "ジャケット", "コート", "ソックス"]
+            blocked = ["褲", "裤", "鞋", "靴", "外套", "大衣", "襪", "靴下", "パンツ", "シューズ", "ジャケット", "コート", "ソックス"]
         case .shoes:
-            blocked = ["褲", "裤", "裙", "襯衫", "上衣", "外套", "大衣", "襪", "パンツ", "スカート", "シャツ", "ジャケット", "コート", "ソックス"]
+            blocked = ["褲", "裤", "裙", "襯衫", "上衣", "外套", "大衣", "襪", "靴下", "パンツ", "スカート", "シャツ", "ジャケット", "コート", "ソックス"]
         case .outerwear:
-            blocked = ["褲", "裤", "裙", "鞋", "靴", "襪", "パンツ", "スカート", "シューズ", "スニーカー", "ソックス"]
+            blocked = ["褲", "裤", "裙", "鞋", "靴", "襪", "靴下", "パンツ", "スカート", "シューズ", "スニーカー", "ソックス"]
         case .accessory:
             blocked = ["褲", "裤", "裙", "鞋", "靴", "襯衫", "外套", "大衣", "パンツ", "スカート", "シャツ", "ジャケット", "シューズ", "スニーカー"]
         }
-        return blocked.contains { title.contains($0) }
+        return blocked.contains { containsScript(title, $0) }
+    }
+
+    /// "靴" inside "靴下" is socks, not shoes.
+    private static func containsScript(_ title: String, _ term: String) -> Bool {
+        if term == "靴" {
+            return title.replacingOccurrences(of: "靴下", with: "").contains("靴")
+        }
+        return title.contains(term)
     }
 }

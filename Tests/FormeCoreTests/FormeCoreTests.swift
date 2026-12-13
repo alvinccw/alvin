@@ -986,6 +986,32 @@ final class FormeCoreTests: XCTestCase {
         )
     }
 
+    func testOrdinaryCatalogTitlesStayInTheSlot() {
+        let plan = StyleEngine.plan(profile: .sample, occasion: .everyday, seed: 0)
+        func piece(_ slot: GarmentSlot) -> SlotSpec {
+            plan.slots.first { $0.slot == slot } ?? spec(slot)
+        }
+        let bottoms = piece(.bottom)
+        let kept = TitleGate.preferred(
+            ["Pleated pants", "Jeans", "Chino pants", "チノパン", "ワイドフィットチノ"],
+            spec: bottoms,
+            minimum: 3
+        ) { $0 }
+        XCTAssertTrue(kept.contains("チノパン"))
+        XCTAssertTrue(kept.contains("ワイドフィットチノ"))
+        XCTAssertTrue(TitleGate.names("Merino Jumper", spec: piece(.top)))
+        XCTAssertTrue(TitleGate.names("Parka", spec: piece(.outerwear)))
+        XCTAssertTrue(TitleGate.names("カーディガン", spec: piece(.outerwear)))
+        XCTAssertTrue(TitleGate.names("ローファー", spec: piece(.shoes)))
+        XCTAssertTrue(TitleGate.names("パンプス", spec: piece(.shoes)))
+        XCTAssertTrue(TitleGate.names("革靴", spec: piece(.shoes)))
+        XCTAssertFalse(TitleGate.names("靴下", spec: piece(.shoes)))
+        XCTAssertFalse(TitleGate.allows("靴下", spec: piece(.shoes)))
+        XCTAssertTrue(TitleGate.allows("靴下", spec: piece(.accessory)))
+        XCTAssertTrue(TitleGate.names("靴下", spec: piece(.accessory)))
+        XCTAssertFalse(TitleGate.allows("革靴", spec: piece(.accessory)))
+    }
+
     func testAnotherLookDoesNotRepeatTheShownSets() {
         let look = LookPlan(
             slots: [spec(.top), spec(.shoes)],
