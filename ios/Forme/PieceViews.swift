@@ -37,11 +37,16 @@ struct LookBoard: View {
             Text(L10n.text(pick.slot.title, language))
                 .font(FormeFont.sans(12, weight: .semibold))
                 .foregroundStyle(FormeColor.muted)
-            Text(pick.chosen.sizeLabel)
+            Text(sizeLine(pick.chosen.sizeLabel))
                 .font(FormeFont.sans(12))
-                .foregroundStyle(FormeColor.ink)
+                .foregroundStyle(pick.chosen.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.clear : FormeColor.ink)
                 .lineLimit(1)
         }
+    }
+
+    private func sizeLine(_ label: String) -> String {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? " " : trimmed
     }
 
     private func width(_ slot: GarmentSlot) -> CGFloat {
@@ -190,7 +195,7 @@ struct LookBody<Actions: View>: View {
                         .font(FormeFont.sans(15, weight: .semibold))
                         .foregroundStyle(FormeColor.sale)
                 }
-                if bundle.missing.isEmpty {
+                if bundle.missing.isEmpty || bundle.overBudget {
                     Text(budgetLine)
                         .font(FormeFont.sans(15))
                         .foregroundStyle(bundle.overBudget ? FormeColor.accent : FormeColor.muted)
