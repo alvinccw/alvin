@@ -28,12 +28,12 @@ public actor HuntService {
         let plan = StyleEngine.plan(profile: profile, occasion: occasion, seed: seed)
 
         var shopped = asked
-        var collected = await collect(plan.slots, profile: profile, market: asked, size: size, seed: seed, excluding: excluding)
+        var collected = await collect(plan.slots, profile: profile, market: asked, size: size, seed: seed, excluding: excluding, take: 8)
         var notice: String?
 
         let nothingInStock = collected.offers.values.allSatisfy(\.isEmpty)
         if let fallback = Markets.alternateWhenSilent(asked, reached: collected.reached, foundSomething: !nothingInStock) {
-            let second = await collect(plan.slots, profile: profile, market: fallback, size: size, seed: seed, excluding: excluding)
+            let second = await collect(plan.slots, profile: profile, market: fallback, size: size, seed: seed, excluding: excluding, take: 8)
             if second.offers.values.contains(where: { !$0.isEmpty }) || second.reached {
                 collected = second
                 shopped = fallback
@@ -44,7 +44,7 @@ public actor HuntService {
         let dressSpec = plan.slots.contains { $0.slot == .dress }
         let dressEmpty = (collected.offers[.dress] ?? []).isEmpty
         if dressSpec && dressEmpty && !plan.fallbackSlots.isEmpty {
-            let separates = await collect(plan.fallbackSlots, profile: profile, market: shopped, size: size, seed: seed, excluding: excluding)
+            let separates = await collect(plan.fallbackSlots, profile: profile, market: shopped, size: size, seed: seed, excluding: excluding, take: 8)
             for (slot, offers) in separates.offers {
                 collected.offers[slot, default: []].append(contentsOf: offers)
             }
@@ -69,6 +69,7 @@ public actor HuntService {
             seed: seed,
             avoiding: avoiding,
             openSet: openSet,
+            limit: 6,
             size: size,
             shoeLabels: shopped.shoeLabels
         )
@@ -267,6 +268,7 @@ public actor HuntService {
                 SizeMatch.matches(label: $0, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
             }
         }
+        tagged = TitleGate.preferred(tagged, spec: spec, minimum: min(3, take)) { $0.1.name }
         tagged.sort { lhs, rhs in
             let leftFit = listedDistance(lhs.1.sizeNames, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
             let rightFit = listedDistance(rhs.1.sizeNames, slot: spec.slot, size: size, shoeLabels: market.shoeLabels)
@@ -353,6 +355,7 @@ public actor HuntService {
         var seen = Set<String>()
         products = products.filter { seen.insert($0.productCode).inserted }
         products = products.filter { TitleGate.allows($0.name, spec: spec) }
+        products = TitleGate.preferred(products, spec: spec, minimum: min(3, take)) { $0.name }
         let shortlist = CatalogWindow.select(products, seed: seed, count: take) { !excluding.contains($0.productCode) }
         var offers: [Offer] = []
         await withTaskGroup(of: [Offer].self) { group in

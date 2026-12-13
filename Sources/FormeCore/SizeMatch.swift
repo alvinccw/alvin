@@ -357,6 +357,7 @@ enum TitleGate {
         if kids.contains(where: { hay.contains($0) }) { return false }
         let notForSale = ["pre-order", "preorder", "coming soon", "sold out", "out of stock", "預購", "预购", "即将上市", "予約", "売り切れ", "售罄"]
         if notForSale.contains(where: { hay.contains($0) }) { return false }
+        if wrongCategory(title, slot: spec.slot) { return false }
         for term in spec.exclude {
             guard containsWord(hay, term) else { continue }
             if rescued(hay, term: term, slot: spec.slot) { continue }
@@ -393,5 +394,44 @@ enum TitleGate {
             "brogue", "brogues", "mule", "mules", "slipper", "slippers",
         ]
         return tokens.dropFirst(dressAt + 1).contains { footwear.contains($0) }
+    }
+
+    /// A title that names this slot, in English or in the shop's own language.
+    static func names(_ title: String, spec: SlotSpec) -> Bool {
+        let hay = title.lowercased()
+        return spec.include.contains { term in
+            let needle = term.lowercased()
+            if needle.unicodeScalars.contains(where: { $0.value > 127 }) {
+                return hay.contains(needle)
+            }
+            return containsWord(hay, needle)
+        }
+    }
+
+    /// Keep products whose title names the slot when several do. A thin result stays as it is.
+    static func preferred<T>(_ items: [T], spec: SlotSpec, minimum: Int, name: (T) -> String) -> [T] {
+        let named = items.filter { names(name($0), spec: spec) }
+        if named.count >= minimum { return named }
+        return items
+    }
+
+    /// Chinese and Japanese words for a different garment. "牛仔褲" is not a shirt.
+    private static func wrongCategory(_ title: String, slot: GarmentSlot) -> Bool {
+        let blocked: [String]
+        switch slot {
+        case .top:
+            blocked = ["褲", "裤", "裙", "鞋", "靴", "外套", "大衣", "襪", "パンツ", "スカート", "シューズ", "スニーカー", "ジャケット", "コート", "ソックス"]
+        case .bottom:
+            blocked = ["襯衫", "恤", "上衣", "外套", "大衣", "鞋", "靴", "襪", "シャツ", "ジャケット", "コート", "シューズ", "スニーカー", "ソックス"]
+        case .dress:
+            blocked = ["褲", "裤", "鞋", "靴", "外套", "大衣", "襪", "パンツ", "シューズ", "ジャケット", "コート", "ソックス"]
+        case .shoes:
+            blocked = ["褲", "裤", "裙", "襯衫", "上衣", "外套", "大衣", "襪", "パンツ", "スカート", "シャツ", "ジャケット", "コート", "ソックス"]
+        case .outerwear:
+            blocked = ["褲", "裤", "裙", "鞋", "靴", "襪", "パンツ", "スカート", "シューズ", "スニーカー", "ソックス"]
+        case .accessory:
+            blocked = ["褲", "裤", "裙", "鞋", "靴", "襯衫", "外套", "大衣", "パンツ", "スカート", "シャツ", "ジャケット", "シューズ", "スニーカー"]
+        }
+        return blocked.contains { title.contains($0) }
     }
 }

@@ -136,7 +136,7 @@ enum Composer {
             let heldPool = ranked.filter { taken.contains($0.productID) }
             let heldCompatible = heldPool.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
             let held = oneEach(heldCompatible.isEmpty ? heldPool : heldCompatible)
-            let alternates = Array(list.dropFirst().prefix(6)) + held
+            let alternates = Array(list.dropFirst().prefix(8)) + held
             picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: alternates))
             taken.insert(best.productID)
             if let family = best.colorFamily { chosenColors.append(family) }
@@ -166,7 +166,7 @@ enum Composer {
         var attempt = 0
         var fallback: [SlotPick]?
         let open = openSet ?? avoiding.first
-        while sets.count < limit && attempt < 8 {
+        while sets.count < limit && attempt < limit + 4 {
             let picks = compose(
                 slotOffers: slotOffers,
                 plan: plan,

@@ -943,6 +943,31 @@ final class FormeCoreTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(sets.count, 2)
         XCTAssertNotEqual(sets[0][0].chosen.id, sets[1][0].chosen.id)
+        let many = (0..<6).map { sampleOffer(id: "p\($0)", title: "Oxford shirt", color: .navy, price: Double(10 + $0)) }
+        let six = Composer.composeMany(
+            slotOffers: [.top: many],
+            plan: look,
+            objective: .lowestPrice,
+            currency: "USD",
+            budget: 400,
+            excluding: [],
+            limit: 6
+        )
+        XCTAssertEqual(six.count, 6)
+        XCTAssertEqual(Set(six.map { $0[0].chosen.id }).count, 6)
+        XCTAssertFalse(TitleGate.allows("牛仔褲", spec: spec(.top)))
+        XCTAssertTrue(TitleGate.allows("牛津襯衫", spec: spec(.top)))
+        let pants = SlotSpec(slot: .bottom, title: "Pants", queries: [], include: ["pant", "褲"], exclude: StyleEngine.excludes(for: .bottom), required: true)
+        XCTAssertFalse(TitleGate.allows("牛津襯衫", spec: pants))
+        XCTAssertTrue(TitleGate.allows("斜紋褲", spec: pants))
+        XCTAssertEqual(
+            TitleGate.preferred(["Oxford shirt", "Linen shirt", "Polo shirt", "Mystery item"], spec: spec(.top), minimum: 3) { $0 },
+            ["Oxford shirt", "Linen shirt", "Polo shirt"]
+        )
+        XCTAssertEqual(
+            TitleGate.preferred(["Oxford shirt", "Mystery item"], spec: spec(.top), minimum: 3) { $0 }.count,
+            2
+        )
     }
 
     func testAnotherLookDoesNotRepeatTheShownSets() {

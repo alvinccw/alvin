@@ -17,6 +17,9 @@ struct TodayView: View {
                     } else if model.isWorking {
                         working
                     }
+                    if model.sets.count > 1 {
+                        lookChoices
+                    }
                     if let bundle = model.bundle, !bundle.pieces.isEmpty {
                         LookBody(bundle: bundle, allowsSwap: true, savedCopy: false, language: model.languageCode, actions: { outfitActions }) { slot in
                             swapping = slot
@@ -122,6 +125,23 @@ struct TodayView: View {
         }
         let name = model.profile?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? hello : "\(hello), \(name)"
+    }
+
+    private var lookChoices: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(model.sets.enumerated()), id: \.offset) { index, outfit in
+                    FormeChip(
+                        title: "\(L10n.text("Look", model.languageCode)) \(index + 1)",
+                        detail: Format.money(outfit.total, outfit.currency),
+                        selected: index == model.setIndex
+                    ) {
+                        model.selectSet(index)
+                    }
+                    .disabled(model.isWorking)
+                }
+            }
+        }
     }
 
     private var occasionRow: some View {
