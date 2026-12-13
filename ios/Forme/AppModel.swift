@@ -103,12 +103,15 @@ final class AppModel {
     }
 
     func anotherLook() async {
+        if setIndex + 1 < sets.count {
+            selectSet(setIndex + 1)
+            return
+        }
         seed += 1
-        let shown = sets.isEmpty ? (bundle.map { [$0] } ?? []) : sets
-        let open = sets.indices.contains(setIndex) ? sets[setIndex] : bundle
+        let shown = sets.isEmpty ? (bundle.map { [$0] } ?? []) : Array(sets.prefix(setIndex + 1))
         let excluding = Set(shown.flatMap { $0.pieces.map(\.chosen.productID) })
         let avoiding = shown.map { Set($0.pieces.map(\.chosen.productID)) }
-        let openSet = open.map { Set($0.pieces.map(\.chosen.productID)) }
+        let openSet = shown.last.map { Set($0.pieces.map(\.chosen.productID)) }
         await dress(excluding: excluding, avoiding: avoiding, openSet: openSet)
     }
 
