@@ -62,13 +62,19 @@ public enum WebLink {
 enum StockGate {
     /// A piece can be shown only when a store page, a price, and a size are all real.
     static func buyable(_ offer: Offer) -> Bool {
-        guard offer.price.isFinite, offer.price > 0, offer.price < 100_000 else { return false }
+        guard offer.price.isFinite, offer.price > 0, offer.price < priceCeiling(offer.currency) else { return false }
         guard !offer.currency.isEmpty, !offer.productID.isEmpty else { return false }
         guard !offer.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard WebLink.page(offer.productURL) != nil else { return false }
         let size = offer.sizeLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if offer.slot != .accessory, size.isEmpty { return false }
         return true
+    }
+
+    /// Won amounts sit well above a dollar, pound, or yen clothing price.
+    /// Korea's own outfit budget runs up to 800,000.
+    static func priceCeiling(_ currency: String) -> Double {
+        currency == "KRW" ? 2_000_000 : 100_000
     }
 }
 

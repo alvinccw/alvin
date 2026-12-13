@@ -102,6 +102,16 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(plan.slots.contains { $0.slot == .shoes })
     }
 
+    func testKoreaWonStaysBuyable() {
+        var coat = sampleOffer(id: "coat", title: "Wool coat", slot: .outerwear, color: .navy, price: 149_000)
+        coat.currency = "KRW"
+        XCTAssertTrue(StockGate.buyable(coat))
+        coat.price = 2_000_000
+        XCTAssertFalse(StockGate.buyable(coat))
+        let dollars = sampleOffer(id: "coat", title: "Wool coat", slot: .outerwear, color: .navy, price: 149_000)
+        XCTAssertFalse(StockGate.buyable(dollars))
+    }
+
     func testBothKeepsTheShoeScale() {
         XCTAssertEqual(Department.womens.shoeFit(keeping: .mens), .womens)
         XCTAssertEqual(Department.mens.shoeFit(keeping: .womens), .mens)
