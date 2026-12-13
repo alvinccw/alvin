@@ -520,9 +520,10 @@ enum TitleGate {
     private static func onePiece(_ title: String) -> Bool {
         let marks = ["連身裙", "連衣裙", "连衣裙", "洋裝", "洋装", "ワンピース"]
         if marks.contains(where: { title.contains($0) }) { return true }
-        if let dress = title.range(of: "ドレス") {
+        if title.contains("ドレス") {
+            let stem = productStem(title)
             let bottoms = ["パンツ", "スカート", "ジーンズ", "チノ", "褲", "裤"]
-            if !bottoms.contains(where: { title[dress.upperBound...].contains($0) }) { return true }
+            if !bottoms.contains(where: { stem.hasSuffix($0) }) { return true }
         }
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
         guard let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) else { return false }
@@ -534,6 +535,22 @@ enum TitleGate {
         guard let garment = later.firstIndex(where: { bottoms.contains($0) }) else { return true }
         let between = later[..<garment]
         return between.contains("with") || between.contains("collar") || between.contains("neckline")
+    }
+
+    /// Drops a color or lining note so "ドレスパンツ（ブラック）" stays pants and "ロングドレス（インナーパンツ付き）" stays a dress.
+    private static func productStem(_ title: String) -> String {
+        var text = title
+        let pairs = [("（", "）"), ("(", ")")]
+        for (open, close) in pairs {
+            while let start = text.range(of: open) {
+                if let end = text.range(of: close, range: start.upperBound..<text.endIndex) {
+                    text.removeSubrange(start.lowerBound..<end.upperBound)
+                } else {
+                    text.removeSubrange(start.lowerBound..<text.endIndex)
+                }
+            }
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// "ワイド" on a shirt or sweatshirt is a fit, not a pair of pants.
