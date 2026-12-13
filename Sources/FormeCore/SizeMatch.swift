@@ -468,7 +468,7 @@ enum TitleGate {
     /// Chinese and Japanese words for a different garment. "牛仔褲" is not a shirt.
     private static func wrongCategory(_ title: String, slot: GarmentSlot) -> Bool {
         if slot == .top, dressCut(title) { return true }
-        if slot == .bottom, wideTop(title) { return true }
+        if slot == .bottom, wideTop(title) || onePiece(title) { return true }
         if slot == .outerwear, shirtWithoutLayer(title) { return true }
         let blocked: [String]
         switch slot {
@@ -514,6 +514,19 @@ enum TitleGate {
         let pair = zip(tokens, tokens.dropFirst()).contains { $0 == "button" && $1 == "down" }
         let dressShape = tokens.contains { ["midi", "maxi", "mini", "gown", "with"].contains($0) }
         return pair && !dressShape
+    }
+
+    /// "連身裙" contains "裙", but it is a dress. A skirt such as "半裙" is still pants-slot clothing.
+    private static func onePiece(_ title: String) -> Bool {
+        let marks = ["連身裙", "連衣裙", "连衣裙", "洋裝", "洋装", "ワンピース", "ドレス"]
+        if marks.contains(where: { title.contains($0) }) { return true }
+        let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
+        guard tokens.contains("dress") || tokens.contains("dresses") else { return false }
+        let clothing = [
+            "pant", "pants", "trouser", "trousers", "jean", "jeans", "short", "shorts",
+            "skirt", "skirts", "chino", "chinos", "shirt", "shirts", "blouse", "oxford", "polo", "button",
+        ]
+        return !tokens.contains { clothing.contains($0) }
     }
 
     /// "ワイド" on a shirt or sweatshirt is a fit, not a pair of pants.

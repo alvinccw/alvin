@@ -117,7 +117,7 @@ public enum FitEngine {
         let source = fromFit ?? fit
         let shoes = source == fit
             ? shoeEquivalents(size: size, system: from, fit: fit)
-            : shoeEquivalents(size: usSize(from: size, system: from, fit: source), system: .us, fit: fit)
+            : shoeEquivalents(size: otherFit(usSize(from: size, system: from, fit: source), from: source), system: .us, fit: fit)
         switch system {
         case .us: return shoes.us
         case .uk: return shoes.uk
@@ -147,6 +147,11 @@ public enum FitEngine {
     /// The same foot written as a US size on the scale the label uses.
     static func unitedStates(size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {
         usSize(from: size, system: system, fit: fit)
+    }
+
+    /// A women's US label is 1.5 larger than the men's label for the same foot.
+    private static func otherFit(_ us: Double, from: ShoeFit) -> Double {
+        from == .mens ? us + 1.5 : us - 1.5
     }
 
     private static func usSize(from size: Double, system: ShoeSystem, fit: ShoeFit) -> Double {

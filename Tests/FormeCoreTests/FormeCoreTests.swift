@@ -295,6 +295,8 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertTrue(ShoeSystem.cm.range.contains(33))
         XCTAssertTrue(ShoeSystem.cm.range(for: .mens).contains(FitEngine.size(in: .cm, size: 9, from: .us, fit: .mens)))
         XCTAssertEqual(FitEngine.size(in: .us, size: 1.5, from: .uk, fit: .womens), 4)
+        XCTAssertEqual(FitEngine.size(in: .us, size: 9, from: .us, fit: .womens, fromFit: .mens), 10.5)
+        XCTAssertEqual(FitEngine.size(in: .us, size: 10.5, from: .us, fit: .mens, fromFit: .womens), 9)
         XCTAssertTrue(ShoeSystem.us.range(for: .womens).contains(4))
         var small = ShopperProfile.sample
         small.department = .womens
@@ -1013,6 +1015,10 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(TitleGate.allows("Black Dress Oxford", spec: piece(.top)))
         XCTAssertFalse(TitleGate.names("Jumper Dress", spec: piece(.top)))
         XCTAssertFalse(TitleGate.allows("Denim Jumper", spec: piece(.top)))
+        XCTAssertFalse(TitleGate.allows("連身裙", spec: bottoms))
+        XCTAssertFalse(TitleGate.names("連身裙", spec: bottoms))
+        XCTAssertFalse(TitleGate.allows("連衣裙", spec: bottoms))
+        XCTAssertTrue(TitleGate.names("半裙", spec: bottoms))
         XCTAssertFalse(TitleGate.names("ワイドスウェット", spec: bottoms))
         XCTAssertFalse(TitleGate.allows("ワイドスウェット", spec: bottoms))
         XCTAssertTrue(TitleGate.names("Parka", spec: piece(.outerwear)))
