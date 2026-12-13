@@ -163,7 +163,7 @@ final class AppModel {
     }
 
     func saveCurrent() {
-        guard let bundle else { return }
+        guard let bundle, !bundle.pieces.isEmpty else { return }
         if let index = saved.firstIndex(where: { $0.id == bundle.id }) {
             saved[index] = bundle
         } else {

@@ -17,7 +17,7 @@ struct TodayView: View {
                     } else if model.isWorking {
                         working
                     }
-                    if let bundle = model.bundle {
+                    if let bundle = model.bundle, !bundle.pieces.isEmpty {
                         if model.sets.count > 1 {
                             setRow
                         }
@@ -53,6 +53,20 @@ struct TodayView: View {
                             .buttonStyle(FormePress())
                             .sensoryFeedback(.success, trigger: savePulse)
                         }
+                    } else if let bundle = model.bundle, !model.isWorking {
+                        Text(bundle.notice.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Nothing in your size was in stock.", model.languageCode))
+                            .font(FormeFont.sans(16))
+                            .foregroundStyle(FormeColor.muted)
+                        Button(action: model.refresh) {
+                            Text(L10n.text("Another combination", model.languageCode))
+                                .font(FormeFont.sans(15, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(FormeColor.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FormeColor.line, lineWidth: 1))
+                        }
+                        .buttonStyle(FormePress())
                     } else if !model.isWorking {
                         Text(L10n.text("One outfit. Your size. In stock.", model.languageCode))
                             .font(FormeFont.sans(16))

@@ -2,9 +2,10 @@ import Foundation
 
 enum SizeMatch {
     static func matches(label: String, slot: GarmentSlot, size: SizeProfile, shoeLabels: ShoeSystem) -> Bool {
-        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = latinized(label).trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return slot == .accessory }
-        if isOneSize(trimmed) { return true }
+        if slot == .accessory, trimmed.uppercased().replacingOccurrences(of: " ", with: "") == "F" { return true }
+        if isOneSize(trimmed) { return slot == .accessory }
         switch slot {
         case .top, .outerwear, .dress:
             return letterMatch(trimmed, size.letters)
@@ -17,6 +18,31 @@ enum SizeMatch {
             if letterMatch(trimmed, size.letters) || shoeMatch(trimmed, size, shoeLabels) { return true }
             return extractedLetters(trimmed).isEmpty && numbers(in: trimmed).isEmpty
         }
+    }
+
+    /// Uniqlo Hong Kong labels sizes as 細碼, 中碼, 大碼, and 加大碼.
+    static func latinized(_ label: String) -> String {
+        var text = label
+        let wide = [
+            ("ＸＸＬ", "XXL"), ("ＸＸＳ", "XXS"), ("ＸＬ", "XL"), ("ＸＳ", "XS"),
+            ("Ｓ", "S"), ("Ｍ", "M"), ("Ｌ", "L"),
+        ]
+        for (from, to) in wide {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        let pairs = [
+            ("加細碼", "XS"), ("加细码", "XS"),
+            ("特大碼", "XL"), ("特大码", "XL"),
+            ("加大碼", "XL"), ("加大码", "XL"),
+            ("細碼", "S"), ("细码", "S"),
+            ("中碼", "M"), ("中码", "M"),
+            ("大碼", "L"), ("大码", "L"),
+            ("小碼", "S"), ("小码", "S"),
+        ]
+        for (from, to) in pairs {
+            text = text.replacingOccurrences(of: from, with: " \(to) ")
+        }
+        return text
     }
 
     static func isOneSize(_ label: String) -> Bool {
@@ -92,6 +118,7 @@ enum SizeMatch {
         for number in numbers(in: label) {
             if number >= 34 && number <= 50, close(number, size.shoeEU) { return true }
             if number >= 20 && number <= 33, close(number, size.shoeCM) { return true }
+            if number >= 200 && number <= 330, close(number / 10, size.shoeCM) { return true }
             if number >= 3 && number <= 16 {
                 let target: Double
                 switch labels {

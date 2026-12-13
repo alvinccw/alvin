@@ -73,6 +73,14 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertFalse(SizeMatch.matches(label: "8", slot: .shoes, size: size, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "42", slot: .shoes, size: size, shoeLabels: .us))
         XCTAssertTrue(SizeMatch.matches(label: "ONE SIZE", slot: .accessory, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "中碼", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "Ｍ", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "大碼", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertTrue(SizeMatch.matches(label: "270", slot: .shoes, size: size, shoeLabels: .cm))
+        XCTAssertFalse(SizeMatch.matches(label: "250", slot: .shoes, size: size, shoeLabels: .cm))
+        XCTAssertTrue(SizeMatch.matches(label: "F", slot: .accessory, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "F", slot: .top, size: size, shoeLabels: .us))
+        XCTAssertFalse(SizeMatch.matches(label: "ONE SIZE", slot: .top, size: size, shoeLabels: .us))
         XCTAssertFalse(TitleGate.allows("Kids Oxford Shirt", spec: spec(.top)))
     }
 
