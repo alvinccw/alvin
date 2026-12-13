@@ -522,15 +522,16 @@ enum TitleGate {
         if marks.contains(where: { title.contains($0) }) { return true }
         if title.contains("ドレス") {
             let stem = productStem(title)
-            guard let dress = stem.range(of: "ドレス") else { return true }
-            let after = stem[dress.upperBound...]
-            let bottoms = ["パンツ", "スカート", "ジーンズ", "チノ", "褲", "裤"]
-            let garment = bottoms.contains { word in
-                guard let found = after.range(of: word) else { return false }
-                let tail = after[found.upperBound...]
-                return !tail.hasPrefix("付き") && !tail.hasPrefix("付")
+            if let dress = stem.range(of: "ドレス") {
+                let after = stem[dress.upperBound...]
+                let bottoms = ["パンツ", "スカート", "ジーンズ", "チノ", "褲", "裤"]
+                let garment = bottoms.contains { word in
+                    guard let found = after.range(of: word) else { return false }
+                    let tail = after[found.upperBound...]
+                    return !tail.hasPrefix("付き") && !tail.hasPrefix("付")
+                }
+                if !garment { return true }
             }
-            if !garment { return true }
         }
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
         guard let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) else { return false }
