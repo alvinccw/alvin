@@ -516,17 +516,24 @@ enum TitleGate {
         return pair && !dressShape
     }
 
-    /// "連身裙" contains "裙", but it is a dress. A skirt such as "半裙" is still pants-slot clothing.
+    /// "連身裙" contains "裙", but it is a dress. "Dress Pants" and "ドレスパンツ" stay bottoms. "Short Dress" does not.
     private static func onePiece(_ title: String) -> Bool {
-        let marks = ["連身裙", "連衣裙", "连衣裙", "洋裝", "洋装", "ワンピース", "ドレス"]
+        let marks = ["連身裙", "連衣裙", "连衣裙", "洋裝", "洋装", "ワンピース"]
         if marks.contains(where: { title.contains($0) }) { return true }
+        if let dress = title.range(of: "ドレス") {
+            let bottoms = ["パンツ", "スカート", "ジーンズ", "チノ", "褲", "裤"]
+            if !bottoms.contains(where: { title[dress.upperBound...].contains($0) }) { return true }
+        }
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
-        guard tokens.contains("dress") || tokens.contains("dresses") else { return false }
-        let clothing = [
+        guard let dressAt = tokens.firstIndex(where: { $0 == "dress" || $0 == "dresses" }) else { return false }
+        let later = tokens.dropFirst(dressAt + 1)
+        let bottoms: Set<String> = [
             "pant", "pants", "trouser", "trousers", "jean", "jeans", "short", "shorts",
-            "skirt", "skirts", "chino", "chinos", "shirt", "shirts", "blouse", "oxford", "polo", "button",
+            "skirt", "skirts", "chino", "chinos", "jogger", "joggers", "slack", "slacks",
         ]
-        return !tokens.contains { clothing.contains($0) }
+        guard let garment = later.firstIndex(where: { bottoms.contains($0) }) else { return true }
+        let between = later[..<garment]
+        return between.contains("with") || between.contains("collar") || between.contains("neckline")
     }
 
     /// "ワイド" on a shirt or sweatshirt is a fit, not a pair of pants.
