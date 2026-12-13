@@ -423,6 +423,32 @@ final class FormeCoreTests: XCTestCase {
         XCTAssertEqual(moved.replacing(offerID: "shoe-a", in: .shoes).pieces.first { $0.slot == .shoes }?.chosen.id, "shoe-a")
     }
 
+    func testAHeldSwapKeepsTheColorTheSlotAllows() {
+        var look = plan(allowed: [.navy, .black, .pink], base: .navy, accent: .pink)
+        look.slots = [spec(.top), spec(.shoes)]
+        let picks = Composer.compose(
+            slotOffers: [
+                .top: [
+                    sampleOffer(id: "fancy-shirt", productID: "A", title: "Oxford shirt", color: .navy, price: 90),
+                    sampleOffer(id: "plain-shirt", productID: "D", title: "Shirt", color: .navy, price: 20),
+                ],
+                .shoes: [
+                    sampleOffer(id: "shoe-a-pink", productID: "A", title: "Leather shoes", slot: .shoes, color: .pink, price: 15),
+                    sampleOffer(id: "shoe-a-black", productID: "A", title: "Leather shoes", slot: .shoes, color: .black, price: 30),
+                    sampleOffer(id: "shoe-c", productID: "C", title: "Leather shoes", slot: .shoes, color: .black, price: 80),
+                ],
+            ],
+            plan: look,
+            objective: .bestMatch,
+            currency: "USD",
+            budget: 50,
+            excluding: []
+        )
+        XCTAssertEqual(picks.first { $0.slot == .top }?.chosen.id, "plain-shirt")
+        XCTAssertEqual(picks.first { $0.slot == .shoes }?.chosen.id, "shoe-a-black")
+        XCTAssertFalse(picks.first { $0.slot == .shoes }?.alternates.contains { $0.id == "shoe-a-pink" } ?? true)
+    }
+
     func testACompleteOutfitIsShownBeforeAPartialOne() {
         let shirt = SlotPick(slot: .top, chosen: sampleOffer(id: "shirt", title: "Oxford shirt", color: .navy, price: 30), alternates: [])
         let pants = SlotPick(slot: .bottom, chosen: sampleOffer(id: "pants", title: "Chino pants", slot: .bottom, color: .navy, price: 30), alternates: [])

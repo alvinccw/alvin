@@ -119,7 +119,9 @@ enum Composer {
             let compatible = remaining.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
             let list = oneEach(compatible.isEmpty ? remaining : compatible)
             guard let best = list.first else { continue }
-            let held = oneEach(ranked.filter { taken.contains($0.productID) })
+            let heldPool = ranked.filter { taken.contains($0.productID) }
+            let heldCompatible = heldPool.filter { colorOK($0, chosen: chosenColors, plan: plan, slot: spec.slot) }
+            let held = oneEach(heldCompatible.isEmpty ? heldPool : heldCompatible)
             let alternates = Array(list.dropFirst().prefix(6)) + held
             picks.append(SlotPick(slot: spec.slot, chosen: best, alternates: alternates))
             taken.insert(best.productID)
